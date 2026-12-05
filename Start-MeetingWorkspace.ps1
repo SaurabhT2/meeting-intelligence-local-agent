@@ -8,10 +8,10 @@ param(
     # Turn speaker labels off again. The saved token stays in worker.env.
     [switch]$DisableDiarization,
     # Turn on live transcription: the agent also transcribes ~30 s chunks streamed from the phone.
-    # Requires the canonical hardened live-transcription migration to exist in the target Supabase project.
+    # Enables live-chunk inference tasks brokered by the API.
     [switch]$EnableLiveTranscription,
     [switch]$DisableLiveTranscription,
-    # Install dependencies and run preflight checks, but do not poll or process any Supabase jobs.
+    # Install dependencies and check the API broker, but do not claim or process jobs.
     [switch]$PreflightOnly
 )
 
@@ -130,7 +130,7 @@ if ([string]::IsNullOrWhiteSpace($apiBaseUrl)) {
     if ([string]::IsNullOrWhiteSpace($apiBaseUrl) -or -not $apiBaseUrl.StartsWith("https://")) {
         throw "API_BASE_URL must be an HTTPS URL."
     }
-    Set-EnvValue $envFile "API_BASE_URL" $apiBaseUrl.TrimEnd("/")
+    Set-EnvValue $envFile "API_BASE_URL" ($apiBaseUrl.TrimEnd("/"))
 }
 
 $localToken = Get-EnvValue $envFile "LOCAL_AGENT_TOKEN"
