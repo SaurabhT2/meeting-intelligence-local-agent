@@ -40,7 +40,7 @@ The Local Agent still has a small execution loop and lease-heartbeat client beca
 ## Start
 
 1. Extract the complete ZIP to a new folder.
-2. Configure `LOCAL_AGENT_TOKEN` in the API environment with a high-entropy secret of at least 32 characters. Do not use a Supabase key.
+2. Configure `LOCAL_AGENT_TOKEN` in the API environment with a high-entropy secret of at least 32 characters. Set `FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED=true`; set `FEATURE_LIVE_TRANSCRIPTION_ENABLED=true` only if live chunks should be processed. Do not use a Supabase key.
 3. In PowerShell, in the extracted folder:
 
    ```powershell
