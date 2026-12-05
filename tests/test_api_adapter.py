@@ -23,7 +23,8 @@ def test_transcription_queue_claim_heartbeat_and_complete():
     calls = []
 
     def handler(request):
-        calls.append((request.url.path, dict(request.url.params), json.loads(request.content) if request.content else None))
+        body = json.loads(request.content) if request.content else None
+        calls.append((request.url.path, dict(request.url.params), body))
         if request.url.path.endswith("/claim"):
             return httpx.Response(200, json={"job_type": "transcription", "job": {
                 "job_id": "j1", "owner_id": "o1", "audio_object_path": "https://storage/signed",
