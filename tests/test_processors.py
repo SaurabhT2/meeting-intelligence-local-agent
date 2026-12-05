@@ -1,6 +1,7 @@
-import pytest
 from pathlib import Path
 from types import SimpleNamespace
+
+import pytest
 
 from models.errors import ProcessingError
 from models.jobs import ClaimedNotesJob, ClaimedTranscriptionJob
