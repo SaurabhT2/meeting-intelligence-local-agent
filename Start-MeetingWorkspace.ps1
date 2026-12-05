@@ -72,19 +72,6 @@ Write-Host "Transcription runtime: native Windows / RTX GPU"
 Write-Host "Transcription package: $($bundleRoot)\transcription"
 Write-Host ""
 
-# Ollama remains a native Windows service; no WSL relay is used.
-try {
-    $ollama = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 8
-} catch {
-    throw "Ollama is not reachable at http://127.0.0.1:11434. Start the Windows Ollama app first."
-}
-$modelName = "qwen2.5:7b"
-$installedModels = @($ollama.models | ForEach-Object { [string]$_.name })
-if (-not ($installedModels | Where-Object { $_ -eq $modelName -or $_.StartsWith($modelName + ":") })) {
-    throw "Ollama model '$modelName' is missing. Run 'ollama pull $modelName' once."
-}
-Write-Host "Ollama reachable; $modelName is installed."
-
 # Prefer the same Python generation used by the previously successful utility.
 $basePython = $null
 if (Get-Command py.exe -ErrorAction SilentlyContinue) {
@@ -140,7 +127,7 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
         "WORKER_HEARTBEAT_SECONDS=60",
         "WORKER_RETRY_DELAY_SECONDS=30",
         "DIARIZATION_ENABLED=false",
-        "MEETING_NOTES_BASE_URL=http://127.0.0.1:11434/v1",
+        "MEETING_NOTES_BASE_URL=",
         "MEETING_NOTES_MODEL=qwen2.5:7b",
         "MEETING_NOTES_API_KEY="
     )
@@ -149,6 +136,22 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     & icacls.exe $envFile /inheritance:r /grant:r "${identity}:(R,W)" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not restrict permissions on $envFile." }
+}
+
+$notesBaseUrl = Get-EnvValue $envFile "MEETING_NOTES_BASE_URL"
+if (-not [string]::IsNullOrWhiteSpace($notesBaseUrl)) {
+    try {
+        $ollama = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 8
+    } catch {
+        throw "Meeting notes are configured but Ollama is not reachable at http://127.0.0.1:11434."
+    }
+    $modelName = Get-EnvValue $envFile "MEETING_NOTES_MODEL"
+    if ([string]::IsNullOrWhiteSpace($modelName)) { $modelName = "qwen2.5:7b" }
+    $installedModels = @($ollama.models | ForEach-Object { [string]$_.name })
+    if (-not ($installedModels | Where-Object { $_ -eq $modelName -or $_.StartsWith($modelName + ":") })) {
+        throw "Configured meeting-notes model '$modelName' is not installed in Ollama."
+    }
+    Write-Host "Ollama reachable; $modelName is installed."
 }
 
 if ($DisableDiarization) {
