@@ -7,6 +7,7 @@ import logging
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from models.errors import ProcessingError
 from models.jobs import ClaimedTranscriptionJob, TranscriptionResult
@@ -56,7 +57,7 @@ class FasterWhisperProcessor:
             raise ProcessingError("UNSUPPORTED_WHISPER_MODEL")
         if not job.audio_object_path:
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
-        suffix = Path(job.audio_object_path).suffix.lower()
+        suffix = Path(urlsplit(job.audio_object_path).path).suffix.lower()
         if not suffix:
             raise ProcessingError("AUDIO_FILE_EXTENSION_MISSING")
         if not is_supported_extension(suffix):
