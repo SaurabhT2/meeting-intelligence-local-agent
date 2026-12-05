@@ -122,7 +122,7 @@ still delivered, just without speaker labels; check the log in `%LOCALAPPDATA%\M
 
 Off by default. One-time setup:
 
-1. Run `sql/001_live_transcription.sql` in the Supabase SQL editor. It only adds new tables, policies and functions.
+1. Confirm that the canonical API migration `20261127143152_hardened_live_transcription.sql` is applied to the target Supabase environment. The local `sql/001_live_transcription.sql` is a security-aligned reference copy for tests; do not reapply it to the already-migrated Whisper production project.
    (It assumes the audio bucket is named `meeting-audio`; edit the storage policy if yours differs.)
 2. Run `.\Start-MeetingWorkspace.ps1 -EnableLiveTranscription`. The preflight confirms the database objects exist.
 3. In the mobile app, switch on **Live transcript (beta)** before recording.
