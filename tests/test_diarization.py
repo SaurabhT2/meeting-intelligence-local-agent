@@ -79,7 +79,9 @@ def test_loader_reads_aac_m4a_like_the_mobile_apps_upload(tmp_path):
 def test_loader_rejects_file_without_audio(tmp_path):
     f = tmp_path / "bad.wav"
     f.write_bytes(b"not audio")
-    with pytest.raises(Exception):
+    import av
+
+    with pytest.raises(av.error.InvalidDataError):
         load_mono_16k(f)
 
 
