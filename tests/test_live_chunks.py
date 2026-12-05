@@ -3,7 +3,6 @@ from pathlib import Path
 
 import httpx
 import pytest
-from pydantic import SecretStr
 
 from integrations.supabase.client import SupabaseClient
 from integrations.supabase.live_chunks import SupabaseLiveChunkQueue
@@ -235,46 +234,58 @@ def test_queue_worker_records_permanent_failures():
     assert queue.failed == [(2, "UNSUPPORTED_AUDIO_FILE", False)] and queue.done == []
 
 
-# ---- configuration, wiring, preflight ----------------------------------------------------------
+# ---- configuration, API wiring and preflight -----------------------------------------------------
+
 
 def settings(**kw):
-    return Settings(_env_file=None, supabase_url="https://x.supabase.co",
-                    supabase_service_role_key=SecretStr("k" * 40), **kw)
+    return Settings(
+        _env_file=None,
+        api_base_url="https://api.example.com",
+        local_agent_token="t" * 48,
+        **kw,
+    )
 
 
 def test_live_transcription_is_off_by_default():
     assert settings().live_transcription_enabled is False
-    assert [w.name for w in build_agent(settings())._workers] == ["meeting-notes", "transcription"] or \
-           [w.name for w in build_agent(settings())._workers] == ["transcription"]
+    assert [w.name for w in build_agent(settings())._workers] == ["transcription"]
 
 
 def test_live_queue_is_added_first_and_shares_one_model():
     agent = build_agent(settings(live_transcription_enabled=True))
     names = [w.name for w in agent._workers]
-    assert names[0] == "live-transcription" and names[-1] == "transcription"
+    assert names == ["live-transcription", "transcription"]
     live, batch = agent._workers[0]._processor, agent._workers[-1]._processor
-    assert live._transcriber is batch  # one loaded model, not two
+    assert live._transcriber is batch
 
 
-def _db(handler):
-    http = httpx.Client(base_url="https://x.supabase.co", transport=httpx.MockTransport(handler))
-    return SupabaseClient("https://x.supabase.co", "key", client=http)
+def test_preflight_accepts_authenticated_api_broker(monkeypatch):
+    class FakeAPI:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        def health(self):
+            return {"status": "ready"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
+    result = preflight.run_preflight(settings(whisper_device="cpu"))
+    assert "API task broker: OK (authenticated)" in result
 
 
-def test_preflight_accepts_a_migrated_database():
-    seen = []
-    ok = preflight.check_live_transcription(_db(lambda r: (seen.append(r.url.path), httpx.Response(200, json=[]))[1]))
-    assert "OK" in ok
-    assert any(p.endswith("/live_chunks") for p in seen)
-    assert any(p.endswith("/rpc/renew_live_chunk_lease") for p in seen)
+def test_preflight_rejects_unready_api_broker(monkeypatch):
+    class FakeAPI:
+        def __init__(self, *_args, **_kwargs):
+            pass
 
+        def health(self):
+            return {"status": "starting"}
 
-@pytest.mark.parametrize("status", [400, 404])
-def test_preflight_explains_a_missing_migration(status):
-    with pytest.raises(RuntimeError, match="001_live_transcription.sql"):
-        preflight.check_live_transcription(_db(lambda r: httpx.Response(status, json={"message": "nope"})))
+        def close(self):
+            pass
 
-
-def test_preflight_does_not_mask_unrelated_errors():
-    with pytest.raises(httpx.HTTPStatusError):
-        preflight.check_live_transcription(_db(lambda r: httpx.Response(500, json={})))
+    monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
+    with pytest.raises(RuntimeError, match="did not report ready"):
+        preflight.run_preflight(settings(whisper_device="cpu"))
