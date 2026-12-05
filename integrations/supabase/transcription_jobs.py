@@ -32,6 +32,7 @@ class SupabaseTranscriptionQueue:
             language=row.get("language"),
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
+            initial_prompt=row.get("initial_prompt"),
         )
 
     def renew_lease(self, job: ClaimedTranscriptionJob, worker_id: str, lease_seconds: int) -> None:
