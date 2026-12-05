@@ -293,7 +293,12 @@ def test_clients_cannot_modify_or_delete_chunks_or_run_worker_functions(db):
 def test_session_owner_can_close_but_not_resurrect_or_forge(db):
     a = _user(db)
     s = _session(db, a)
-    db.run("update live_sessions set status = 'closed', closed_at = now() where id = %s", (s,), role="authenticated", user=a)
+    db.run(
+        "update live_sessions set status = 'closed', closed_at = now() where id = %s",
+        (s,),
+        role="authenticated",
+        user=a,
+    )
     with pytest.raises(psycopg2.Error):
         db.run("update live_sessions set status = 'failed' where id = %s", (s,), role="authenticated", user=a)
 
