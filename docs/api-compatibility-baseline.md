@@ -84,10 +84,10 @@ An 8 GB GPU can become memory-constrained if Whisper and the 7B Ollama model are
 ## 8. Next acceptance sequence
 
 1. Pull the latest local-agent `main` on Windows.
-2. Install/start the worker with meeting notes left disabled.
-3. Run preflight and confirm CTranslate2 sees the RTX 3070.
-4. Run one short batch transcription from a consent-cleared audio file.
-5. Run one Android live session and verify ordered chunk completion and previous-chunk context.
+2. Run `Start-MeetingWorkspace.ps1 -EnableLiveTranscription -PreflightOnly`. This installs dependencies and verifies CUDA/Supabase/live schema but does not claim or process jobs.
+3. Confirm CTranslate2 sees the RTX 3070; then run one short standalone batch transcription from consent-cleared audio.
+4. Only after the production queue is checked and processing is explicitly approved, start the worker and run one controlled Android live session.
+5. Verify ordered chunk completion and previous-chunk context.
 6. Exercise process interruption and retry exhaustion only after the API lease-exhaustion migration is prepared and approved.
 7. Verify the final full-recording transcript supersedes the live preview and that the session is associated with the final transcript.
 
