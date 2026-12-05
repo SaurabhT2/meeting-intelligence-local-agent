@@ -152,3 +152,55 @@ See [CHANGES.md](CHANGES.md) for what changed in 1.2.0 and which behaviours diff
 - The private `meeting-audio` bucket currently has a 50 MB object limit. The Android AAC/M4A paths are allowed; the local worker's extra `.mkv` and `.mov` extensions are not in the bucket's current MIME allowlist.
 
 For the Samvad live-transcription exercise, leave meeting notes disabled and validate batch/live transcription first. Monitor GPU memory before enabling any concurrent local LLM workload on an 8 GB RTX 3070.
+
+## Samvad host layout and GitHub Actions runner
+
+The Windows host keeps the local transcription worker and the GitHub Actions runner in separate directories under the same package root. They are independent processes with different responsibilities:
+
+- **Local transcription worker** — `worker/runner.py`, launched by `Start-MeetingWorkspace.ps1`; polls the configured Supabase queues and processes approved transcription work.
+- **GitHub Actions runner** — the official GitHub Actions runner application installed under `github-runner/ `; runs repository CI jobs such as Android emulator acceptance. It does not process transcription jobs.
+
+Expected Samvad layout:
+
+```text
+Meeting_Workspace_Local_Agent_Windows/
+├── worker/                         # Supabase transcription/notes worker code
+├── integrations/
+├── transcription/
+├── models/
+├── notes/
+├── Start-MeetingWorkspace.ps1      # Starts/preflights the local worker
+├── Start-GitHubRunner.ps1          # Starts the GitHub Actions runner
+└── github-runner/                  # Local runner installation; not committed
+    ├── config.cmd
+    ├── run.cmd
+    ├── bin/
+    ├── externals/
+    └── _work/
+```
+
+### GitHub Actions runner setup
+
+The runner is registered at repository scope to `https://github.com/SaurabhT2/meeting-intelligence-android` with:
+
+- Runner group: `Default`
+- Runner name: `Samvad`
+- Labels: `self-hosted`, `Windows`, `X64`
+- Work folder: `_work`
+- Installation directory: `github-runner/` under this package root
+
+To start the already-configured runner interactively, open PowerShell in this package root and run:
+
+```powershell
+.\\Start-GitHubRunner.ps1
+```
+
+Keep that terminal open while GitHub Actions jobs are running. Press `Ctrl+C` to stop the runner. The current setup is interactive, not a Windows service. Do not run a second copy while one is already listening.
+
+For initial registration or re-registration, use the repository's **Settings → Actions → Runners → New self-hosted runner** page and follow its current Windows x64 instructions. Select the `Default` runner group, use the name and labels above, and accept `_work`. Registration tokens are temporary: enter them only in the local terminal and never commit or share them.
+
+The `github-runner/` directory is intentionally excluded from Git. It contains downloaded executable files, runner credentials and transient job workspaces; only the setup instructions and launcher belong in this repository. Do not copy `.runner`, `.credentials*`, or other registration files into source control.
+
+**Security:** GitHub warns against using self-hosted runners for public repositories because untrusted pull-request workflows can execute code on the host. Keep workflows that target this runner restricted to trusted changes and do not run fork pull-request code on Samvad. Review repository Actions permissions and workflow triggers before enabling additional jobs.
+
+The local transcription worker and GitHub Actions runner must be started and stopped independently. Starting one does not start, claim jobs for, or stop the other.
