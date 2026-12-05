@@ -89,7 +89,11 @@ def run_preflight(settings: Settings) -> list[str]:
         response = api.health()
         if response.get("status") != "ready":
             raise RuntimeError("The API Local Agent broker did not report ready.")
-        lines.append("API task broker: OK (authenticated)")
+        if not response.get("transcription_enabled"):
+            raise RuntimeError(
+                "FEATURE_SHARED_GPU_TRANSCRIPTION_ENABLED must be true on the API before starting the agent."
+            )
+        lines.append("API task broker: OK (authenticated; batch transcription enabled)")
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 503:
             raise RuntimeError(
