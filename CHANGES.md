@@ -1,3 +1,15 @@
+# Changes in 2.0.0
+
+**API-owned orchestration; local inference only.** This is a breaking architecture cutover. The Local Agent no longer connects to Supabase directly and no longer owns queue state, retries, persistence, meeting-notes generation or assistant workflows.
+
+- The agent authenticates to the API task broker using `API_BASE_URL` and `LOCAL_AGENT_TOKEN`.
+- The API claims transcription/live-chunk work, owns leases and retry state, issues short-lived signed audio URLs, validates results and persists transcripts.
+- The agent retains only local Faster-Whisper/CUDA execution and optional pyannote diarization; it sends heartbeat, completion and failure events back to the API.
+- Direct Supabase adapters, local Supabase SQL bootstrap, and the local notes-generation pipeline have been removed.
+- The launcher migrates an existing `worker.env`: it prompts for API credentials and removes the old Supabase service-role key from that local file.
+- The API broker must be deployed and configured with the same high-entropy `LOCAL_AGENT_TOKEN` before upgrading the running PC agent. No cloud inference fallback is introduced.
+
+---
 # Changes in 1.3.1
 
 Fixes for meeting-notes jobs that failed or lost their result, found in a real agent log. Not related to live
