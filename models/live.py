@@ -16,6 +16,7 @@ class ClaimedLiveChunk:
     previous_text: str | None
     attempt_count: int
     max_attempts: int
+    requested_model: str | None = None
 
     @property
     def job_id(self) -> str:
