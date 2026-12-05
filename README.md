@@ -49,13 +49,13 @@ There is intentionally no local API server, router or JWT verifier; those stay i
 - Windows native Python (3.13 recommended; 3.11+ supported)
 - Faster-Whisper `1.2.1`, CTranslate2 `4.8.1`, CUDA 12 cuBLAS/cuDNN packages in the isolated venv
 - NVIDIA GPU visible to CTranslate2
-- Ollama at `http://127.0.0.1:11434` with `qwen2.5:7b` for meeting notes
+- Optional Ollama at `http://127.0.0.1:11434` for meeting-notes generation
 - FFmpeg is **not** required: media duration is read with PyAV (ffprobe is only a fallback)
 
 ## Start
 
 1. Extract the complete ZIP to a new folder.
-2. Make sure the Windows Ollama app is running and `qwen2.5:7b` is installed.
+2. Ollama is optional. The launcher leaves the meeting-notes queue disabled by default; see the API compatibility note below before enabling it.
 3. In PowerShell, in the extracted folder:
 
    ```powershell
@@ -139,3 +139,15 @@ labels if enabled) and replaces the live text. Turn it off with `-DisableLiveTra
 - The launcher preserves the existing external `worker.env`.
 
 See [CHANGES.md](CHANGES.md) for what changed in 1.2.0 and which behaviours differ.
+
+
+## Current MI API compatibility notes
+
+- Batch transcription and live-chunk queue contracts are aligned with the current MI API. The local worker propagates transcription `initial_prompt` and honours a live session's `requested_model`.
+- The live SQL file is a security-aligned reference copy of the hardened API migration. The Whisper Supabase project already has that migration applied; do not manually re-run the local reference file against production.
+- **Meeting-notes queue is disabled by default.** The API supports `template_id`, template-defined sections and human notes. This local agent currently generates the generic notes schema and does not yet implement those template/human-note inputs. Keep `MEETING_NOTES_BASE_URL` blank until that parity is implemented; otherwise the local worker could complete a template job with generic notes.
+- The current API database's `claim_live_chunk` function requeues expired leases without checking `attempt_count` against `max_attempts`. This can bypass the retry cap after repeated worker crashes. A follow-up API migration is required; no production migration was applied as part of this review.
+- The local agent's segment payload omits optional word-level timestamps supported by the API schema. It remains valid, but word-level transcript navigation is not yet at full parity.
+- The private `meeting-audio` bucket currently has a 50 MB object limit. The Android AAC/M4A paths are allowed; the local worker's extra `.mkv` and `.mov` extensions are not in the bucket's current MIME allowlist.
+
+For the Samvad live-transcription exercise, leave meeting notes disabled and validate batch/live transcription first. Monitor GPU memory before enabling any concurrent local LLM workload on an 8 GB RTX 3070.
