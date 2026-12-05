@@ -75,10 +75,12 @@ def check_diarization(settings: Settings, *, client: httpx.Client | None = None)
 
 
 def check_live_transcription(db: SupabaseClient) -> str:
-    """The SQL in sql/001_live_transcription.sql must have been applied before the worker polls it."""
+    """Verify the hardened live-transcription schema is present before polling the queue."""
     missing = (
         "Live transcription is enabled but its database objects are missing. "
-        "Run sql/001_live_transcription.sql in the Supabase SQL editor, then start the agent again."
+        "Apply the canonical migration 20261127143152_hardened_live_transcription.sql from "
+        "meeting-intelligence-api to this target environment after reviewing it. "
+        "sql/001_live_transcription.sql in this repository is a reference copy, not a production migration."
     )
     try:
         db.rest("GET", "live_chunks", params={"select": "session_id", "limit": "1"})
