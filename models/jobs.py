@@ -7,8 +7,6 @@ queue tables can never make a freshly claimed job unparseable.
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from models.meeting_notes import MeetingNotes
-
 
 @dataclass(frozen=True, slots=True)
 class ClaimedTranscriptionJob:
@@ -20,16 +18,6 @@ class ClaimedTranscriptionJob:
     attempt_count: int
     max_attempts: int
     initial_prompt: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class ClaimedNotesJob:
-    job_id: str
-    owner_id: str
-    meeting_id: str
-    requested_model: str | None
-    attempt_count: int
-    max_attempts: int
 
 
 @dataclass(frozen=True)
@@ -55,9 +43,3 @@ class TranscriptionResult:
         payload = asdict(self)
         payload.pop("provider_id")
         return payload
-
-
-@dataclass(frozen=True)
-class NotesResult:
-    notes: MeetingNotes
-    generated_by: str
