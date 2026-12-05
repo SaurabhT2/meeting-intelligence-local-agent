@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     worker_lease_seconds: int = Field(default=300, ge=30, le=900)
     worker_heartbeat_seconds: int = Field(default=60, ge=1, le=899)
     worker_retry_delay_seconds: int = Field(default=30, ge=0)
+    worker_status_heartbeat_seconds: int = Field(default=15, ge=5, le=60)
 
     whisper_model_size: str = "medium"
     whisper_device: Literal["cuda", "cpu"] = "cuda"
