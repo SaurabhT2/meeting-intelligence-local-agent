@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -114,7 +113,10 @@ def test_parroted_previous_chunk_is_suppressed():
     assert proc.process(chunk(previous_text="Thanks for joining.")).text == ""
 
 
-@pytest.mark.parametrize("path,code", [(None, "AUDIO_OBJECT_NOT_CONFIGURED"), ("live/u/s/0.xyz", "UNSUPPORTED_AUDIO_FILE")])
+@pytest.mark.parametrize(
+    "path,code",
+    [(None, "AUDIO_OBJECT_NOT_CONFIGURED"), ("live/u/s/0.xyz", "UNSUPPORTED_AUDIO_FILE")],
+)
 def test_bad_chunks_fail_permanently_before_any_work(path, code):
     proc, engine = processor([Segment(0, 1, "x")])
     with pytest.raises(ProcessingError) as err:
@@ -170,7 +172,8 @@ def test_complete_sends_text_segments_and_language():
         chunk(), "w1", LiveChunkResult("hi", [{"start": 60, "end": 61, "text": "hi"}], "en", 0.9))
     body = seen["body"]
     assert (body["p_session_id"], body["p_chunk_index"], body["p_worker_id"], body["p_text"]) == ("s1", 2, "w1", "hi")
-    assert body["p_segments"][0]["text"] == "hi" and body["p_language"] == "en" and body["p_language_probability"] == 0.9
+    assert body["p_segments"][0]["text"] == "hi"
+    assert body["p_language"] == "en" and body["p_language_probability"] == 0.9
 
 
 @pytest.mark.parametrize("call", ["renew", "complete", "fail"])
@@ -262,7 +265,8 @@ def test_preflight_accepts_a_migrated_database():
     seen = []
     ok = preflight.check_live_transcription(_db(lambda r: (seen.append(r.url.path), httpx.Response(200, json=[]))[1]))
     assert "OK" in ok
-    assert any(p.endswith("/live_chunks") for p in seen) and any(p.endswith("/rpc/renew_live_chunk_lease") for p in seen)
+    assert any(p.endswith("/live_chunks") for p in seen)
+    assert any(p.endswith("/rpc/renew_live_chunk_lease") for p in seen)
 
 
 @pytest.mark.parametrize("status", [400, 404])
