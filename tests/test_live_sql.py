@@ -91,8 +91,8 @@ def _user(db):
 
 def _session(db, uid, **extra):
     row = db.run(
-        "insert into live_sessions (language, requested_model) values (%s, %s) returning id",
-        (extra.get("language"), extra.get("model")), role="authenticated", user=uid,
+        "insert into live_sessions (language) values (%s) returning id",
+        (extra.get("language"),), role="authenticated", user=uid,
     )
     return str(row[0][0])
 
@@ -264,7 +264,7 @@ def test_chunk_insert_policy_rejects_tampering(db):
 def test_closed_sessions_accept_no_more_chunks(db):
     a = _user(db)
     s = _session(db, a)
-    db.run("update live_sessions set status = 'closed' where id = %s", (s,), role="authenticated", user=a)
+    db.run("update live_sessions set status = 'closed', closed_at = now() where id = %s", (s,), role="authenticated", user=a)
     with pytest.raises(psycopg2.Error):
         _chunk(db, a, s, 0)
 
