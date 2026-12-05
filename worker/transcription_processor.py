@@ -145,6 +145,7 @@ class FasterWhisperProcessor:
                 language=language or self._default_language,
                 beam_size=BEAM_SIZE,
                 use_vad=True,
+                initial_prompt=job.initial_prompt,
             )
             return [asdict(segment) for segment in stream], info
         except Exception as exc:
