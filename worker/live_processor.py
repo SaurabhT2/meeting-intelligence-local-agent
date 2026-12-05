@@ -6,6 +6,7 @@ import logging
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 from models.errors import ProcessingError
 from models.live import ClaimedLiveChunk, LiveChunkResult
@@ -42,7 +43,7 @@ class LiveChunkProcessor:
     def process(self, chunk: ClaimedLiveChunk) -> LiveChunkResult:
         if not chunk.audio_object_path:
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
-        suffix = Path(chunk.audio_object_path).suffix.lower()
+        suffix = Path(urlsplit(chunk.audio_object_path).path).suffix.lower()
         if not is_supported_extension(suffix):
             raise ProcessingError("UNSUPPORTED_AUDIO_FILE")
 
