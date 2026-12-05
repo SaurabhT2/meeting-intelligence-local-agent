@@ -21,7 +21,7 @@ def test_api_credentials_are_required_and_secret_is_not_in_repr(monkeypatch):
 
 def test_empty_values_count_as_unset(monkeypatch):
     s = make(monkeypatch, MEETING_NOTES_BASE_URL="", DIARIZATION_MIN_SPEAKERS="", MEETING_NOTES_API_KEY="")
-    assert s.meeting_notes_base_url is None and s.diarization_min_speakers is None
+    assert s.api_base_url is None and s.diarization_min_speakers is None
 
 
 def test_missing_api_credentials_raise(monkeypatch):
