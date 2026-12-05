@@ -12,9 +12,9 @@ from worker.queue_worker import LeasePolicy, QueueWorker
 from worker.transcription_processor import FasterWhisperProcessor
 
 
-def build_agent(settings: Settings) -> AgentLoop:
+def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = None) -> AgentLoop:
     api_url, token = settings.require_api()
-    api = LocalAgentAPIClient(api_url, token)
+    api = api_client or LocalAgentAPIClient(api_url, token)
     policy = LeasePolicy(
         lease_seconds=settings.worker_lease_seconds,
         heartbeat_seconds=settings.worker_heartbeat_seconds,
