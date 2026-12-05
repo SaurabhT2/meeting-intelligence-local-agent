@@ -45,7 +45,7 @@ meeting-agent-preflight = "worker.preflight:main"
 meeting-transcribe = "transcription.cli:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["worker", "integrations", "models", "transcription", "diarization", "notes"]
+packages = ["worker", "integrations", "models", "transcription", "diarization"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
