@@ -1,6 +1,6 @@
 """Pre-start checks: configuration, CUDA runtime, Supabase reachability, private audio bucket."""
 
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 import importlib.util
 
