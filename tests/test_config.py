@@ -6,18 +6,17 @@ from worker.config import ConfigurationError, Settings, load_private_environment
 
 def make(monkeypatch, **env):
     for key in list(__import__("os").environ):
-        if key.startswith(("SUPABASE", "WORKER_", "WHISPER_", "DIARIZATION_", "MEETING_")):
+        if key.startswith(("API_", "LOCAL_AGENT_", "WORKER_", "WHISPER_", "DIARIZATION_")):
             monkeypatch.delenv(key)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     return Settings()
 
 
-def test_defaults_and_secret_not_in_repr(monkeypatch):
-    s = make(monkeypatch, SUPABASE_URL="https://x.supabase.co", SUPABASE_SERVICE_ROLE_KEY="topsecret")
-    assert s.require_supabase() == ("https://x.supabase.co", "topsecret")
+def test_api_credentials_are_required_and_secret_is_not_in_repr(monkeypatch):
+    s = make(monkeypatch, API_BASE_URL="https://api.example.com", LOCAL_AGENT_TOKEN="topsecret")
+    assert s.require_api() == ("https://api.example.com", "topsecret")
     assert "topsecret" not in repr(s)
-    assert not s.notes_enabled
 
 
 def test_empty_values_count_as_unset(monkeypatch):
@@ -25,9 +24,9 @@ def test_empty_values_count_as_unset(monkeypatch):
     assert s.meeting_notes_base_url is None and s.diarization_min_speakers is None
 
 
-def test_missing_supabase_raises(monkeypatch):
+def test_missing_api_credentials_raise(monkeypatch):
     with pytest.raises(ConfigurationError):
-        make(monkeypatch).require_supabase()
+        make(monkeypatch).require_api()
 
 
 def test_heartbeat_must_be_below_lease(monkeypatch):
