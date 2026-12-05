@@ -19,6 +19,7 @@ class ClaimedTranscriptionJob:
     language: str | None
     attempt_count: int
     max_attempts: int
+    initial_prompt: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
