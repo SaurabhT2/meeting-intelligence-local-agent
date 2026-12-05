@@ -46,7 +46,7 @@ class LiveChunkProcessor:
         if not is_supported_extension(suffix):
             raise ProcessingError("UNSUPPORTED_AUDIO_FILE")
 
-        engine = self._transcriber.engine_for()  # the same loaded model batch jobs use
+        engine = self._transcriber.engine_for(chunk.requested_model)  # shared cache; honor the session model
         with TemporaryDirectory(prefix="live-chunk-") as tmp:
             audio_path = Path(tmp) / f"chunk{suffix}"
             self._transcriber.fetch_audio(chunk.audio_object_path, audio_path)
