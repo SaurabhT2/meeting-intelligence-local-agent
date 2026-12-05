@@ -25,4 +25,5 @@ jobs:
       - name: Run unit tests
         run: python -m pytest
       - name: Run Ruff
+        if: always()
         run: ruff check .
