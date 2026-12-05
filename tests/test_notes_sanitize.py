@@ -18,7 +18,10 @@ def notes(**fields):
 def test_the_exact_output_that_failed_in_production_now_parses():
     """Seen in the agent log: status=null and participants as {'label', 'name'} objects."""
     result = notes(
-        action_items=[{"text": "Send the report", "owner": None, "due_date": None, "status": None, "start_seconds": 12.5}],
+        action_items=[{
+            "text": "Send the report", "owner": None, "due_date": None,
+            "status": None, "start_seconds": 12.5,
+        }],
         participants=[{"label": "speaker_1", "name": None}],
     )
     assert result.action_items[0].status == "open"
@@ -27,7 +30,10 @@ def test_the_exact_output_that_failed_in_production_now_parses():
 
 
 def test_participants_prefer_a_name_and_are_deduplicated():
-    result = notes(participants=[{"label": "speaker_1", "name": "Asha"}, "Asha", " Ravi ", "", None, {"label": "speaker_2", "name": None}])
+    result = notes(participants=[
+        {"label": "speaker_1", "name": "Asha"}, "Asha", " Ravi ", "", None,
+        {"label": "speaker_2", "name": None},
+    ])
     assert result.participants == ["Asha", "Ravi", "speaker_2"]
 
 
@@ -41,7 +47,10 @@ def test_markdown_fences_and_chatter_around_the_json_are_tolerated():
 
 
 def test_plain_string_items_become_points():
-    result = notes(key_points=["Budget approved", {"text": "Launch in May", "start_seconds": "[72.5s]"}], open_questions=["Who owns QA?"])
+    result = notes(
+        key_points=["Budget approved", {"text": "Launch in May", "start_seconds": "[72.5s]"}],
+        open_questions=["Who owns QA?"],
+    )
     assert [p.text for p in result.key_points] == ["Budget approved", "Launch in May"]
     assert result.key_points[1].start_seconds == 72.5
     assert result.open_questions[0].text == "Who owns QA?"
@@ -100,7 +109,10 @@ def test_generator_survives_the_failing_production_reply_end_to_end():
     reply = json.dumps({
         "title": "Weekly sync", "executive_summary": "We met.",
         "key_points": [{"text": "Ship Friday", "start_seconds": 4.0}],
-        "action_items": [{"text": "Email Ravi", "owner": None, "due_date": None, "status": None, "start_seconds": None}],
+        "action_items": [{
+            "text": "Email Ravi", "owner": None, "due_date": None,
+            "status": None, "start_seconds": None,
+        }],
         "participants": [{"label": "speaker_1", "name": None}, {"label": "speaker_2", "name": None}],
     })
     result = MeetingNotesGenerator(FakeLLM(reply), "m").generate(MeetingTranscript("hi")).notes
@@ -108,7 +120,10 @@ def test_generator_survives_the_failing_production_reply_end_to_end():
 
 
 def test_speakers_reach_the_model_as_plain_names_not_objects():
-    prompt = build_user_prompt("[0s] [speaker_1] hello", [{"label": "speaker_1", "name": None}, {"label": "speaker_2", "name": "Asha"}])
+    prompt = build_user_prompt(
+        "[0s] [speaker_1] hello",
+        [{"label": "speaker_1", "name": None}, {"label": "speaker_2", "name": "Asha"}],
+    )
     assert "Speakers: speaker_1, Asha" in prompt
     assert '"label"' not in prompt  # nothing for the model to copy structurally
 
