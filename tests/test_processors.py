@@ -1,4 +1,6 @@
 import pytest
+from pathlib import Path
+from types import SimpleNamespace
 
 from models.errors import ProcessingError
 from models.jobs import ClaimedNotesJob, ClaimedTranscriptionJob
@@ -72,3 +74,19 @@ def test_notes_error_mapping(meeting, gen_error, code, retryable):
 
 def test_notes_success_passthrough():
     assert MeetingNotesProcessor(Meetings(MeetingTranscript("t")), Gen()).process(NJOB) == "RESULT"
+
+
+class PromptEngine:
+    def __init__(self):
+        self.initial_prompt = None
+
+    def transcribe_stream(self, audio_path, *, language, beam_size, use_vad, initial_prompt=None):
+        self.initial_prompt = initial_prompt
+        return iter([]), SimpleNamespace(detected_language=language or "en", language_confidence=0.9)
+
+
+def test_transcription_passes_the_job_initial_prompt_to_whisper():
+    processor = FasterWhisperProcessor(Store(), model_size="medium", device="cpu", compute_type="int8")
+    engine = PromptEngine()
+    processor._transcribe(engine, Path("unused.wav"), "en", "Preserve project codenames")
+    assert engine.initial_prompt == "Preserve project codenames"
