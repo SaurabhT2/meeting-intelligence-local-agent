@@ -194,7 +194,7 @@ def test_preflight_accepts_authenticated_api_broker(monkeypatch):
             pass
 
         def health(self):
-            return {"status": "ready"}
+            return {"status": "ready", "transcription_enabled": True, "live_transcription_enabled": False}
 
         def close(self):
             pass
