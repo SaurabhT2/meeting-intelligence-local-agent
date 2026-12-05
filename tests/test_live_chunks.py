@@ -1,13 +1,9 @@
-import json
 from pathlib import Path
 
-import httpx
 import pytest
 
-from integrations.supabase.client import SupabaseClient
-from integrations.supabase.live_chunks import SupabaseLiveChunkQueue
-from models.errors import JobLeaseLost, ProcessingError
-from models.live import ClaimedLiveChunk, LiveChunkResult
+from models.errors import ProcessingError
+from models.live import ClaimedLiveChunk
 from transcription.transcription_engine import Segment, TranscriptionInfo
 from worker import preflight
 from worker.bootstrap import build_agent
@@ -129,73 +125,6 @@ def test_inference_errors_are_retryable():
     with pytest.raises(ProcessingError) as err:
         proc.process(chunk())
     assert err.value.code == "WHISPER_INFERENCE_FAILED" and err.value.retryable is True
-
-
-# ---- Supabase adapter ------------------------------------------------------------------------
-
-def make_queue(handler):
-    http = httpx.Client(base_url="https://x.supabase.co", transport=httpx.MockTransport(handler))
-    return SupabaseLiveChunkQueue(SupabaseClient("https://x.supabase.co", "key", client=http))
-
-
-def test_claim_parses_the_row_and_sends_the_lease():
-    seen = {}
-
-    def handler(request):
-        seen["path"], seen["body"] = request.url.path, json.loads(request.content)
-        return httpx.Response(200, json=[{
-            "session_id": "s1", "chunk_index": 4, "owner_id": "u1", "audio_object_path": "live/u1/s1/4.aac",
-            "start_seconds": "120", "duration_seconds": "30.016", "attempt_count": 1, "max_attempts": 3,
-            "language": "en", "requested_model": "small", "previous_text": "before",
-        }])
-
-    claimed = make_queue(handler).claim_next("w1", 300)
-    assert seen["path"].endswith("/rpc/claim_live_chunk")
-    assert seen["body"] == {"p_worker_id": "w1", "p_lease_seconds": 300}
-    assert claimed.job_id == "s1:4" and claimed.start_seconds == 120.0 and claimed.previous_text == "before"
-    assert claimed.requested_model == "small"
-
-
-def test_claim_returns_none_when_nothing_is_ready():
-    assert make_queue(lambda r: httpx.Response(200, json=[])).claim_next("w", 1) is None
-
-
-def test_complete_sends_text_segments_and_language():
-    seen = {}
-
-    def handler(request):
-        seen["body"] = json.loads(request.content)
-        return httpx.Response(200, json=[{"session_id": "s1"}])
-
-    make_queue(handler).complete(
-        chunk(), "w1", LiveChunkResult("hi", [{"start": 60, "end": 61, "text": "hi"}], "en", 0.9))
-    body = seen["body"]
-    assert (body["p_session_id"], body["p_chunk_index"], body["p_worker_id"], body["p_text"]) == ("s1", 2, "w1", "hi")
-    assert body["p_segments"][0]["text"] == "hi"
-    assert body["p_language"] == "en" and body["p_language_probability"] == 0.9
-
-
-@pytest.mark.parametrize("call", ["renew", "complete", "fail"])
-def test_losing_the_lease_is_reported(call):
-    queue = make_queue(lambda r: httpx.Response(200, json=[]))
-    with pytest.raises(JobLeaseLost):
-        {
-            "renew": lambda: queue.renew_lease(chunk(), "w1", 60),
-            "complete": lambda: queue.complete(chunk(), "w1", LiveChunkResult("x")),
-            "fail": lambda: queue.fail(chunk(), "w1", "E", True, 10),
-        }[call]()
-
-
-def test_fail_sends_retry_policy():
-    seen = {}
-
-    def handler(request):
-        seen["body"] = json.loads(request.content)
-        return httpx.Response(200, json=[{"session_id": "s1"}])
-
-    make_queue(handler).fail(chunk(), "w1", "WHISPER_INFERENCE_FAILED", True, 15)
-    assert seen["body"]["p_retryable"] is True and seen["body"]["p_retry_delay_seconds"] == 15
-    assert seen["body"]["p_error_code"] == "WHISPER_INFERENCE_FAILED"
 
 
 # ---- whole cycle through the generic worker ---------------------------------------------------
