@@ -10,7 +10,9 @@ param(
     # Turn on live transcription: the agent also transcribes ~30 s chunks streamed from the phone.
     # Requires the canonical hardened live-transcription migration to exist in the target Supabase project.
     [switch]$EnableLiveTranscription,
-    [switch]$DisableLiveTranscription
+    [switch]$DisableLiveTranscription,
+    # Install dependencies and run preflight checks, but do not poll or process any Supabase jobs.
+    [switch]$PreflightOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -242,6 +244,12 @@ Write-Host ""
 Write-Host "Running Windows GPU, Supabase and private-storage preflight..."
 & $pythonExe (Join-Path $bundleRoot "preflight_windows.py")
 if ($LASTEXITCODE -ne 0) { throw "Preflight failed. No worker was started." }
+
+if ($PreflightOnly) {
+    Write-Host ""
+    Write-Host "Preflight passed. -PreflightOnly was supplied; no Supabase jobs were claimed or processed."
+    return
+}
 
 Write-Host ""
 Write-Host "Starting the combined Windows transcription and meeting-notes worker."
