@@ -92,15 +92,19 @@ class QueueWorker(Generic[JobT, ResultT]):
     def _deliver(self, job: JobT, result: ResultT | None, error: Exception | None) -> None:
         """Save the outcome, riding out short network failures instead of discarding finished work."""
         if error is None:
-            def save() -> None:
+            def save_complete() -> None:
                 self._queue.complete(job, self.worker_id, result)  # type: ignore[arg-type]
+
+            save = save_complete
         else:
             code, retryable = self._describe_failure(job, error)
 
-            def save() -> None:
+            def save_failure() -> None:
                 self._queue.fail(
                     job, self.worker_id, code, retryable, self._policy.retry_delay_seconds
                 )
+
+            save = save_failure
 
         delays = self._delivery_delays
         for attempt in range(len(delays) + 1):
