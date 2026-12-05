@@ -1,143 +1,156 @@
--- Live (near-real-time) transcription for Meeting Workspace.
+-- SECURITY-ALIGNED REFERENCE COPY
+-- Canonical migration source: meeting-intelligence-api/supabase/migrations/20261127143152_hardened_live_transcription.sql
+-- This file mirrors the hardened, column-restricted live-transcription schema and policies.
+-- The Whisper Supabase project already has migration 20261127143152 applied.
+-- Do not manually re-run this reference file against that production project.
+-- Make schema changes in the API repository's migration history, then reconcile this copy.
 --
--- Purely additive: creates new tables, functions and policies and changes nothing that exists.
--- Run once in the Supabase SQL editor (or `supabase db push`). Safe to re-run.
---
--- How it works
---   1. The phone creates a row in live_sessions and records in ~30 s self-contained AAC chunks.
---   2. Each chunk is uploaded to private storage under  live/<user>/<session>/<index>.aac  and
---      registered as a live_chunks row (status 'queued'). Row-level security restricts every
---      client to its own rows.
---   3. The Windows agent claims chunks IN ORDER per session (so it can carry context from the
---      previous chunk), transcribes them and stores text + timestamped segments on the row.
---   4. The phone polls live_chunks for finished chunks and shows the text as it arrives.
---   The finished recording still goes through the normal transcription job, which produces the
---   final, speaker-labelled transcript; the live text is provisional.
---
--- NOTE: the storage policy below assumes the audio bucket is called 'meeting-audio'
--- (the agent's AUDIO_STORAGE_BUCKET default). Change it if yours differs.
+-- Reconstructed source for applied migration 20261127143152_hardened_live_transcription.
+-- Rebuilt from the current Whisper test-data schema, constraints, indexes, RLS
+-- policies, grants and pg_get_functiondef output on 30 November 2026.
+-- This file restores source control for the already-applied migration version;
+-- it is not a byte-for-byte recovery of the original SQL editor script.
 
--- ---------------------------------------------------------------------------------------------
--- Tables
--- ---------------------------------------------------------------------------------------------
 create table if not exists public.live_sessions (
-    id                uuid primary key default gen_random_uuid(),
-    owner_id          uuid not null default auth.uid() references auth.users (id) on delete cascade,
-    status            text not null default 'recording' check (status in ('recording', 'closed', 'failed')),
-    language          text,            -- chosen by the user; null = auto-detect
-    detected_language text,            -- locked in by the worker after the first confident chunk
-    requested_model   text,
-    created_at        timestamptz not null default now(),
-    updated_at        timestamptz not null default now(),
-    closed_at         timestamptz
+    id uuid primary key default gen_random_uuid(),
+    owner_id uuid not null default auth.uid()
+        references auth.users(id) on delete cascade,
+    status text not null default 'recording'
+        check (status in ('recording', 'closed', 'failed')),
+    language text,
+    detected_language text,
+    requested_model text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    closed_at timestamptz
 );
 
 create table if not exists public.live_chunks (
-    session_id        uuid not null references public.live_sessions (id) on delete cascade,
-    chunk_index       integer not null check (chunk_index >= 0),
-    owner_id          uuid not null default auth.uid() references auth.users (id) on delete cascade,
+    session_id uuid not null
+        references public.live_sessions(id) on delete cascade,
+    chunk_index integer not null check (chunk_index >= 0),
+    owner_id uuid not null default auth.uid()
+        references auth.users(id) on delete cascade,
     audio_object_path text not null,
-    start_seconds     numeric not null check (start_seconds >= 0),
-    duration_seconds  numeric not null check (duration_seconds > 0),
-    status            text not null default 'queued' check (status in ('queued', 'processing', 'succeeded', 'failed')),
-    attempt_count     integer not null default 0,
-    max_attempts      integer not null default 3,
-    locked_by         text,
-    locked_until      timestamptz,
-    available_at      timestamptz not null default now(),
-    text              text,
-    segments          jsonb not null default '[]'::jsonb,
-    language          text,
-    error_code        text,
-    created_at        timestamptz not null default now(),
-    updated_at        timestamptz not null default now(),
-    completed_at      timestamptz,
+    start_seconds numeric not null check (start_seconds >= 0),
+    duration_seconds numeric not null check (duration_seconds > 0),
+    status text not null default 'queued'
+        check (status in ('queued', 'processing', 'succeeded', 'failed')),
+    attempt_count integer not null default 0,
+    max_attempts integer not null default 3,
+    locked_by text,
+    locked_until timestamptz,
+    available_at timestamptz not null default now(),
+    text text,
+    segments jsonb not null default '[]'::jsonb,
+    language text,
+    error_code text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    completed_at timestamptz,
     primary key (session_id, chunk_index)
 );
 
+create index if not exists live_sessions_owner_idx
+    on public.live_sessions (owner_id, created_at desc);
 create index if not exists live_chunks_claim_idx
     on public.live_chunks (available_at, created_at)
     where status in ('queued', 'processing');
-create index if not exists live_sessions_owner_idx on public.live_sessions (owner_id, created_at desc);
 
--- ---------------------------------------------------------------------------------------------
--- Row-level security: clients only ever see and create their own rows
--- ---------------------------------------------------------------------------------------------
 alter table public.live_sessions enable row level security;
-alter table public.live_chunks   enable row level security;
+alter table public.live_chunks enable row level security;
 
 drop policy if exists live_sessions_select on public.live_sessions;
-create policy live_sessions_select on public.live_sessions
-    for select to authenticated using (owner_id = auth.uid());
+create policy live_sessions_select
+on public.live_sessions for select
+using (owner_id = (select auth.uid()));
 
 drop policy if exists live_sessions_insert on public.live_sessions;
-create policy live_sessions_insert on public.live_sessions
-    for insert to authenticated
-    with check (owner_id = auth.uid() and status = 'recording' and detected_language is null);
+create policy live_sessions_insert
+on public.live_sessions for insert
+with check (
+    owner_id = (select auth.uid())
+    and status = 'recording'
+    and detected_language is null
+);
 
 drop policy if exists live_sessions_update on public.live_sessions;
-create policy live_sessions_update on public.live_sessions
-    for update to authenticated
-    using (owner_id = auth.uid())
-    with check (owner_id = auth.uid() and status in ('recording', 'closed'));
+create policy live_sessions_update
+on public.live_sessions for update
+using (
+    owner_id = (select auth.uid())
+    and status = 'recording'
+)
+with check (
+    owner_id = (select auth.uid())
+    and status = 'closed'
+    and closed_at is not null
+);
 
 drop policy if exists live_chunks_select on public.live_chunks;
-create policy live_chunks_select on public.live_chunks
-    for select to authenticated using (owner_id = auth.uid());
+create policy live_chunks_select
+on public.live_chunks for select
+using (owner_id = (select auth.uid()));
 
--- A client may only add a fresh, unprocessed chunk to one of its own open sessions, pointing at
--- its own folder. It can never write results, change status or touch another user's data.
 drop policy if exists live_chunks_insert on public.live_chunks;
-create policy live_chunks_insert on public.live_chunks
-    for insert to authenticated
-    with check (
-        owner_id = auth.uid()
-        and status = 'queued'
-        and attempt_count = 0
-        and text is null
-        and audio_object_path = 'live/' || auth.uid()::text || '/' || session_id::text || '/' || chunk_index::text || '.aac'
-        and exists (
-            select 1 from public.live_sessions s
-            where s.id = session_id and s.owner_id = auth.uid() and s.status = 'recording'
-        )
-    );
+create policy live_chunks_insert
+on public.live_chunks for insert
+with check (
+    owner_id = (select auth.uid())
+    and status = 'queued'
+    and attempt_count = 0
+    and max_attempts = 3
+    and locked_by is null
+    and locked_until is null
+    and text is null
+    and segments = '[]'::jsonb
+    and language is null
+    and error_code is null
+    and audio_object_path = (
+        'live/' || (select auth.uid())::text || '/' ||
+        session_id::text || '/' || chunk_index::text || '.aac'
+    )
+    and exists (
+        select 1
+        from public.live_sessions s
+        where s.id = live_chunks.session_id
+          and s.owner_id = (select auth.uid())
+          and s.status = 'recording'
+    )
+);
 
--- Clients upload chunk audio straight to storage, but only into their own live/<user>/ folder.
-drop policy if exists live_chunk_audio_upload on storage.objects;
-create policy live_chunk_audio_upload on storage.objects
-    for insert to authenticated
-    with check (
-        bucket_id = 'meeting-audio'
-        and (storage.foldername(name))[1] = 'live'
-        and (storage.foldername(name))[2] = auth.uid()::text
-    );
+revoke all on table public.live_sessions, public.live_chunks from public, anon, authenticated;
+grant select on table public.live_sessions, public.live_chunks to authenticated;
+grant insert (language) on table public.live_sessions to authenticated;
+grant update (status, closed_at) on table public.live_sessions to authenticated;
+grant insert (
+    session_id, chunk_index, audio_object_path, start_seconds, duration_seconds
+) on table public.live_chunks to authenticated;
+grant all on table public.live_sessions, public.live_chunks to service_role;
 
--- ---------------------------------------------------------------------------------------------
--- Worker functions (service role only)
--- ---------------------------------------------------------------------------------------------
-
--- Claims the oldest queued chunk whose predecessor in the same session is finished, so chunks
--- of one session are always processed in order and each can use the previous text as context.
-create or replace function public.claim_live_chunk(p_worker_id text, p_lease_seconds integer)
+create or replace function public.claim_live_chunk(
+    p_worker_id text,
+    p_lease_seconds integer
+)
 returns table (
-    session_id        uuid,
-    chunk_index       integer,
-    owner_id          uuid,
+    session_id uuid,
+    chunk_index integer,
+    owner_id uuid,
     audio_object_path text,
-    start_seconds     numeric,
-    duration_seconds  numeric,
-    attempt_count     integer,
-    max_attempts      integer,
-    language          text,
-    requested_model   text,
-    previous_text     text
+    start_seconds numeric,
+    duration_seconds numeric,
+    attempt_count integer,
+    max_attempts integer,
+    language text,
+    requested_model text,
+    previous_text text
 )
 language plpgsql
-as $$
+set search_path to 'public', 'pg_temp'
+as $function$
 declare
     c public.live_chunks%rowtype;
 begin
-    -- Give chunks back to the queue when a worker died while holding them.
     update public.live_chunks
        set status = 'queued', locked_by = null, locked_until = null, updated_at = now()
      where status = 'processing' and locked_until < now();
@@ -189,20 +202,28 @@ begin
       from public.live_sessions s
      where s.id = c.session_id;
 end;
-$$;
+$function$;
 
 create or replace function public.renew_live_chunk_lease(
-    p_session_id uuid, p_chunk_index integer, p_worker_id text, p_lease_seconds integer
+    p_session_id uuid,
+    p_chunk_index integer,
+    p_worker_id text,
+    p_lease_seconds integer
 )
-returns table (session_id uuid)
+returns table(session_id uuid)
 language sql
-as $$
+set search_path to 'public', 'pg_temp'
+as $function$
     update public.live_chunks lc
-       set locked_until = now() + make_interval(secs => p_lease_seconds), updated_at = now()
-     where lc.session_id = p_session_id and lc.chunk_index = p_chunk_index
-       and lc.status = 'processing' and lc.locked_by = p_worker_id and lc.locked_until > now()
+       set locked_until = now() + make_interval(secs => p_lease_seconds),
+           updated_at = now()
+     where lc.session_id = p_session_id
+       and lc.chunk_index = p_chunk_index
+       and lc.status = 'processing'
+       and lc.locked_by = p_worker_id
+       and lc.locked_until > now()
     returning lc.session_id;
-$$;
+$function$;
 
 create or replace function public.complete_live_chunk(
     p_session_id uuid,
@@ -213,9 +234,10 @@ create or replace function public.complete_live_chunk(
     p_language text,
     p_language_probability numeric
 )
-returns table (session_id uuid)
+returns table(session_id uuid)
 language plpgsql
-as $$
+set search_path to 'public', 'pg_temp'
+as $function$
 declare
     done_session uuid;
 begin
@@ -229,25 +251,28 @@ begin
            locked_until = null,
            completed_at = now(),
            updated_at = now()
-     where lc.session_id = p_session_id and lc.chunk_index = p_chunk_index
-       and lc.status = 'processing' and lc.locked_by = p_worker_id and lc.locked_until > now()
+     where lc.session_id = p_session_id
+       and lc.chunk_index = p_chunk_index
+       and lc.status = 'processing'
+       and lc.locked_by = p_worker_id
+       and lc.locked_until > now()
     returning lc.session_id into done_session;
 
     if done_session is null then
         return;
     end if;
 
-    -- Lock the language in once it has been detected confidently, so short or noisy later
-    -- chunks cannot flip the transcript into a different language.
     if p_language is not null and coalesce(p_language_probability, 0) >= 0.8 then
         update public.live_sessions s
            set detected_language = p_language, updated_at = now()
-         where s.id = p_session_id and s.language is null and s.detected_language is null;
+         where s.id = p_session_id
+           and s.language is null
+           and s.detected_language is null;
     end if;
 
     return query select done_session;
 end;
-$$;
+$function$;
 
 create or replace function public.fail_live_chunk(
     p_session_id uuid,
@@ -257,25 +282,35 @@ create or replace function public.fail_live_chunk(
     p_retryable boolean,
     p_retry_delay_seconds integer
 )
-returns table (session_id uuid)
+returns table(session_id uuid)
 language sql
-as $$
+set search_path to 'public', 'pg_temp'
+as $function$
     update public.live_chunks lc
-       set status = case when p_retryable and lc.attempt_count < lc.max_attempts then 'queued' else 'failed' end,
+       set status = case
+               when p_retryable and lc.attempt_count < lc.max_attempts then 'queued'
+               else 'failed'
+           end,
            error_code = left(p_error_code, 100),
            available_at = case
                when p_retryable and lc.attempt_count < lc.max_attempts
                then now() + make_interval(secs => p_retry_delay_seconds)
-               else lc.available_at end,
+               else lc.available_at
+           end,
            completed_at = case
-               when p_retryable and lc.attempt_count < lc.max_attempts then null else now() end,
+               when p_retryable and lc.attempt_count < lc.max_attempts then null
+               else now()
+           end,
            locked_by = null,
            locked_until = null,
            updated_at = now()
-     where lc.session_id = p_session_id and lc.chunk_index = p_chunk_index
-       and lc.status = 'processing' and lc.locked_by = p_worker_id and lc.locked_until > now()
+     where lc.session_id = p_session_id
+       and lc.chunk_index = p_chunk_index
+       and lc.status = 'processing'
+       and lc.locked_by = p_worker_id
+       and lc.locked_until > now()
     returning lc.session_id;
-$$;
+$function$;
 
 revoke all on function public.claim_live_chunk(text, integer) from public, anon, authenticated;
 revoke all on function public.renew_live_chunk_lease(uuid, integer, text, integer) from public, anon, authenticated;
@@ -286,6 +321,11 @@ grant execute on function public.renew_live_chunk_lease(uuid, integer, text, int
 grant execute on function public.complete_live_chunk(uuid, integer, text, text, jsonb, text, numeric) to service_role;
 grant execute on function public.fail_live_chunk(uuid, integer, text, text, boolean, integer) to service_role;
 
-grant select, insert, update on public.live_sessions to authenticated;
-grant select, insert on public.live_chunks to authenticated;
-grant all on public.live_sessions, public.live_chunks to service_role;
+drop policy if exists live_chunk_audio_upload on storage.objects;
+create policy live_chunk_audio_upload
+on storage.objects for insert to authenticated
+with check (
+    bucket_id = 'meeting-audio'
+    and (storage.foldername(name))[1] = 'live'
+    and (storage.foldername(name))[2] = (select auth.uid())::text
+);
