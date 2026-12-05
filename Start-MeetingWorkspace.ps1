@@ -8,7 +8,7 @@ param(
     # Turn speaker labels off again. The saved token stays in worker.env.
     [switch]$DisableDiarization,
     # Turn on live transcription: the agent also transcribes ~30 s chunks streamed from the phone.
-    # Requires sql/001_live_transcription.sql to have been run in Supabase once.
+    # Requires the canonical hardened live-transcription migration to exist in the target Supabase project.
     [switch]$EnableLiveTranscription,
     [switch]$DisableLiveTranscription
 )
@@ -193,8 +193,8 @@ if ($DisableLiveTranscription) {
 if ($EnableLiveTranscription) {
     Set-EnvValue $envFile "LIVE_TRANSCRIPTION_ENABLED" "true"
     Write-Host "Live transcription is now ON."
-    Write-Host "Make sure sql/001_live_transcription.sql has been run once in the Supabase SQL editor;"
-    Write-Host "the preflight check below will tell you if it has not."
+    Write-Host "The canonical hardened live-transcription migration must already be applied to this Supabase project."
+    Write-Host "The preflight check below will verify that its tables and functions are reachable."
 }
 
 $diarizationOn = (Get-EnvValue $envFile "DIARIZATION_ENABLED") -eq "true"
