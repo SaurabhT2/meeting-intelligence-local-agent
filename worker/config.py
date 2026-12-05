@@ -1,5 +1,4 @@
 """Worker configuration, read from the private env file written by Start-MeetingWorkspace.ps1."""
-
 from __future__ import annotations
 
 import os
@@ -28,19 +27,18 @@ def secret_value(secret: SecretStr | None) -> str | None:
 
 
 class Settings(BaseSettings):
-    # Empty values (e.g. `KEY=`) count as unset, so optional settings can be left blank.
     model_config = SettingsConfigDict(case_sensitive=False, extra="ignore", env_ignore_empty=True)
 
     log_level: str = "INFO"
     log_dir: Path = Field(default_factory=default_log_dir, validation_alias="MEETING_WORKSPACE_LOG_DIR")
 
-    supabase_url: str | None = None
-    supabase_service_role_key: SecretStr | None = None
-    audio_storage_bucket: str = "meeting-audio"
+    # The Local Agent has no Supabase credentials. The API brokers all queue and storage access.
+    api_base_url: str | None = None
+    local_agent_token: SecretStr | None = None
 
     worker_poll_interval_seconds: int = Field(default=2, ge=1)
-    worker_lease_seconds: int = Field(default=300, ge=1)
-    worker_heartbeat_seconds: int = Field(default=60, ge=1)
+    worker_lease_seconds: int = Field(default=300, ge=30, le=900)
+    worker_heartbeat_seconds: int = Field(default=60, ge=1, le=899)
     worker_retry_delay_seconds: int = Field(default=30, ge=0)
 
     whisper_model_size: str = "medium"
@@ -56,14 +54,6 @@ class Settings(BaseSettings):
     diarization_min_speakers: int | None = Field(default=None, ge=1)
     diarization_max_speakers: int | None = Field(default=None, ge=1)
 
-    # Meeting notes are disabled unless an OpenAI-compatible base URL is configured.
-    meeting_notes_base_url: str | None = None
-    meeting_notes_model: str = "qwen2.5:7b"
-    meeting_notes_api_key: SecretStr | None = None
-    meeting_notes_timeout_seconds: int = Field(default=240, ge=1)
-    meeting_notes_chunk_chars: int = Field(default=16000, ge=1000)
-    meeting_notes_max_chunks: int = Field(default=40, ge=1)
-
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
         if self.worker_heartbeat_seconds >= self.worker_lease_seconds:
@@ -72,16 +62,13 @@ class Settings(BaseSettings):
             raise ValueError("DIARIZATION_HF_TOKEN is required when DIARIZATION_ENABLED is true.")
         return self
 
-    @property
-    def notes_enabled(self) -> bool:
-        return bool(self.meeting_notes_base_url)
-
-    def require_supabase(self) -> tuple[str, str]:
-        """(url, service_role_key), or ConfigurationError if either is missing."""
-        url, key = self.supabase_url, secret_value(self.supabase_service_role_key)
-        if not url or not key:
-            raise ConfigurationError("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required.")
-        return url, key
+    def require_api(self) -> tuple[str, str]:
+        url, token = self.api_base_url, secret_value(self.local_agent_token)
+        if not url or not token:
+            raise ConfigurationError("API_BASE_URL and LOCAL_AGENT_TOKEN are required.")
+        if not url.startswith("https://"):
+            raise ConfigurationError("API_BASE_URL must use HTTPS.")
+        return url.rstrip("/"), token
 
 
 def load_private_environment() -> Path:
