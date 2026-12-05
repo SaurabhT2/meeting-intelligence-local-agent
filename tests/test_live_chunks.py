@@ -201,7 +201,7 @@ def test_preflight_accepts_authenticated_api_broker(monkeypatch):
 
     monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
     result = preflight.run_preflight(settings(whisper_device="cpu"))
-    assert "API task broker: OK (authenticated)" in result
+    assert "API task broker: OK (authenticated; batch transcription enabled)" in result
 
 
 def test_preflight_rejects_unready_api_broker(monkeypatch):
