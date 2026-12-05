@@ -66,7 +66,7 @@ class FasterWhisperProcessor:
         with TemporaryDirectory(prefix="meeting-transcription-") as tmp:
             audio_path = Path(tmp) / f"input-audio{suffix}"
             self._download(job.audio_object_path, audio_path)
-            segments, info = self._transcribe(engine, audio_path, job.language)
+            segments, info = self._transcribe(engine, audio_path, job.language, job.initial_prompt)
             diarization = self._diarize(audio_path, segments)
             media_seconds = probe_duration_seconds(audio_path)
 
@@ -138,14 +138,16 @@ class FasterWhisperProcessor:
         if destination.stat().st_size == 0:
             raise ProcessingError("AUDIO_FILE_EMPTY")
 
-    def _transcribe(self, engine: TranscriptionEngine, audio_path: Path, language: str | None):
+    def _transcribe(
+        self, engine: TranscriptionEngine, audio_path: Path, language: str | None, initial_prompt: str | None = None
+    ):
         try:
             stream, info = engine.transcribe_stream(
                 audio_path,
                 language=language or self._default_language,
                 beam_size=BEAM_SIZE,
                 use_vad=True,
-                initial_prompt=job.initial_prompt,
+                initial_prompt=initial_prompt,
             )
             return [asdict(segment) for segment in stream], info
         except Exception as exc:
