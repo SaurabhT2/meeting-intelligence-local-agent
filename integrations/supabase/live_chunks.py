@@ -27,6 +27,7 @@ class SupabaseLiveChunkQueue:
             previous_text=row.get("previous_text"),
             attempt_count=row["attempt_count"],
             max_attempts=row["max_attempts"],
+            requested_model=row.get("requested_model"),
         )
 
     def renew_lease(self, chunk: ClaimedLiveChunk, worker_id: str, lease_seconds: int) -> None:
