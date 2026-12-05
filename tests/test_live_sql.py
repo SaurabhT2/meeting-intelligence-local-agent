@@ -19,7 +19,9 @@ SUPABASE_STANDIN = """
 do $$ begin
   if not exists (select from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
-  if not exists (select from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+  if not exists (select from pg_roles where rolname = 'service_role') then
+    create role service_role nologin bypassrls;
+  end if;
 end $$;
 create schema auth;
 create table auth.users (id uuid primary key);
@@ -264,7 +266,12 @@ def test_chunk_insert_policy_rejects_tampering(db):
 def test_closed_sessions_accept_no_more_chunks(db):
     a = _user(db)
     s = _session(db, a)
-    db.run("update live_sessions set status = 'closed', closed_at = now() where id = %s", (s,), role="authenticated", user=a)
+    db.run(
+        "update live_sessions set status = 'closed', closed_at = now() where id = %s",
+        (s,),
+        role="authenticated",
+        user=a,
+    )
     with pytest.raises(psycopg2.Error):
         _chunk(db, a, s, 0)
 
