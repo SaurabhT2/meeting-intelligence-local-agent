@@ -3,9 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 
-from pydantic import ValidationError
-
 import httpx
+from pydantic import ValidationError
 
 from integrations.api.client import LocalAgentAPIClient
 from transcription.environment_check import check_cuda_runtime
