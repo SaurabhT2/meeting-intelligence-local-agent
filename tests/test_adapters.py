@@ -36,12 +36,13 @@ def test_auth_headers_and_rpc_list_normalisation():
 
 def test_claim_returns_none_when_queue_empty_and_ignores_unknown_columns():
     rows = [[], [{"id": "j1", "owner_id": "o", "attempt_count": 1, "max_attempts": 3,
-                  "source": "some-new-enum", "audio_object_path": "p.mp3"}]]
+                  "source": "some-new-enum", "audio_object_path": "p.mp3", "initial_prompt": "Keep product names."}]]
     db, _ = client(lambda req: httpx.Response(200, json=rows.pop(0)))
     queue = SupabaseTranscriptionQueue(db)
     assert queue.claim_next("w", 300) is None
     job = queue.claim_next("w", 300)
     assert job and job.job_id == "j1" and job.audio_object_path == "p.mp3"
+    assert job.initial_prompt == "Keep product names."
 
 
 def test_fail_retry_vs_terminal_and_lease_guard():
