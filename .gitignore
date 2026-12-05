@@ -10,5 +10,10 @@ dist/
 .env
 .env.*
 !.env.example
-worker.env
+worker.env*
 *.log
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
