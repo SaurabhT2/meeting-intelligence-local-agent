@@ -46,6 +46,12 @@ function Set-EnvValue([string]$Path, [string]$Name, [string]$Value) {
     [IO.File]::WriteAllLines($Path, $lines, [Text.UTF8Encoding]::new($false))
 }
 
+function Remove-EnvValue([string]$Path, [string]$Name) {
+    $pattern = "^\s*" + [regex]::Escape($Name) + "\s*="
+    $lines = @([IO.File]::ReadAllLines($Path) | Where-Object { $_ -notmatch $pattern })
+    [IO.File]::WriteAllLines($Path, $lines, [Text.UTF8Encoding]::new($false))
+}
+
 if ($EnableDiarization -and $DisableDiarization) {
     throw "Use either -EnableDiarization or -DisableDiarization, not both."
 }
@@ -103,24 +109,9 @@ if (-not (Test-Path $pythonExe -PathType Leaf)) {
 }
 
 if (-not (Test-Path $envFile -PathType Leaf)) {
-    Write-Host ""
-    Write-Host "One-time setup: enter the Supabase server-side secret key."
-    Write-Host "It will be stored outside this package, restricted to your Windows account."
-    $secureKey = Read-Host "Supabase secret/service-role key" -AsSecureString
-    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureKey)
-    try {
-        $serviceKey = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
-    } finally {
-        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
-    }
-    if ([string]::IsNullOrWhiteSpace($serviceKey) -or $serviceKey.Length -lt 30) {
-        throw "The supplied key is empty or too short. No configuration file was created."
-    }
-
-    $lines = @(
-        "SUPABASE_URL=https://nxkooahxizfbqgrsnvjd.supabase.co",
-        "SUPABASE_SERVICE_ROLE_KEY=$serviceKey",
-        "AUDIO_STORAGE_BUCKET=meeting-audio",
+    [IO.File]::WriteAllLines($envFile, @(
+        "API_BASE_URL=",
+        "LOCAL_AGENT_TOKEN=",
         "WHISPER_MODEL_SIZE=medium",
         "WHISPER_DEVICE=cuda",
         "WHISPER_COMPUTE_TYPE=int8_float16",
@@ -128,33 +119,47 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
         "WORKER_LEASE_SECONDS=300",
         "WORKER_HEARTBEAT_SECONDS=60",
         "WORKER_RETRY_DELAY_SECONDS=30",
-        "DIARIZATION_ENABLED=false",
-        "MEETING_NOTES_BASE_URL=",
-        "MEETING_NOTES_MODEL=qwen2.5:7b",
-        "MEETING_NOTES_API_KEY="
-    )
-    [IO.File]::WriteAllLines($envFile, $lines, [Text.UTF8Encoding]::new($false))
-    $serviceKey = $null
-    $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-    & icacls.exe $envFile /inheritance:r /grant:r "${identity}:(R,W)" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Could not restrict permissions on $envFile." }
+        "LIVE_TRANSCRIPTION_ENABLED=false",
+        "DIARIZATION_ENABLED=false"
+    ), [Text.UTF8Encoding]::new($false))
 }
 
-$notesBaseUrl = Get-EnvValue $envFile "MEETING_NOTES_BASE_URL"
-if (-not [string]::IsNullOrWhiteSpace($notesBaseUrl)) {
-    try {
-        $ollama = Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 8
-    } catch {
-        throw "Meeting notes are configured but Ollama is not reachable at http://127.0.0.1:11434."
+$apiBaseUrl = Get-EnvValue $envFile "API_BASE_URL"
+if ([string]::IsNullOrWhiteSpace($apiBaseUrl)) {
+    $apiBaseUrl = Read-Host "Meeting Intelligence API base URL (HTTPS)"
+    if ([string]::IsNullOrWhiteSpace($apiBaseUrl) -or -not $apiBaseUrl.StartsWith("https://")) {
+        throw "API_BASE_URL must be an HTTPS URL."
     }
-    $modelName = Get-EnvValue $envFile "MEETING_NOTES_MODEL"
-    if ([string]::IsNullOrWhiteSpace($modelName)) { $modelName = "qwen2.5:7b" }
-    $installedModels = @($ollama.models | ForEach-Object { [string]$_.name })
-    if (-not ($installedModels | Where-Object { $_ -eq $modelName -or $_.StartsWith($modelName + ":") })) {
-        throw "Configured meeting-notes model '$modelName' is not installed in Ollama."
-    }
-    Write-Host "Ollama reachable; $modelName is installed."
+    Set-EnvValue $envFile "API_BASE_URL" $apiBaseUrl.TrimEnd("/")
 }
+
+$localToken = Get-EnvValue $envFile "LOCAL_AGENT_TOKEN"
+if ([string]::IsNullOrWhiteSpace($localToken)) {
+    Write-Host "Enter the dedicated Local Agent token configured on the API (not a Supabase key)."
+    $secureToken = Read-Host "Local Agent API token" -AsSecureString
+    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secureToken)
+    try {
+        $localToken = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+    }
+    if ([string]::IsNullOrWhiteSpace($localToken) -or $localToken.Length -lt 32) {
+        throw "LOCAL_AGENT_TOKEN must contain at least 32 characters."
+    }
+    Set-EnvValue $envFile "LOCAL_AGENT_TOKEN" $localToken
+    $localToken = $null
+}
+
+# Remove the former high-privilege direct database credential and obsolete notes settings.
+foreach ($oldKey in @(
+    "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "AUDIO_STORAGE_BUCKET",
+    "MEETING_NOTES_BASE_URL", "MEETING_NOTES_MODEL", "MEETING_NOTES_API_KEY"
+)) {
+    Remove-EnvValue $envFile $oldKey
+}
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+& icacls.exe $envFile /inheritance:r /grant:r "${identity}:(R,W)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict permissions on $envFile." }
 
 if ($DisableDiarization) {
     Set-EnvValue $envFile "DIARIZATION_ENABLED" "false"
@@ -198,8 +203,7 @@ if ($DisableLiveTranscription) {
 if ($EnableLiveTranscription) {
     Set-EnvValue $envFile "LIVE_TRANSCRIPTION_ENABLED" "true"
     Write-Host "Live transcription is now ON."
-    Write-Host "The canonical hardened live-transcription migration must already be applied to this Supabase project."
-    Write-Host "The preflight check below will verify that its tables and functions are reachable."
+    Write-Host "The API broker will provide live-chunk tasks to the local inference runtime."
 }
 
 $diarizationOn = (Get-EnvValue $envFile "DIARIZATION_ENABLED") -eq "true"
@@ -241,18 +245,18 @@ $env:MEETING_WORKSPACE_ENV_FILE = $envFile
 $env:MEETING_WORKSPACE_LOG_DIR = $logDir
 
 Write-Host ""
-Write-Host "Running Windows GPU, Supabase and private-storage preflight..."
+Write-Host "Running Windows GPU and authenticated API-broker preflight..."
 & $pythonExe (Join-Path $bundleRoot "preflight_windows.py")
 if ($LASTEXITCODE -ne 0) { throw "Preflight failed. No worker was started." }
 
 if ($PreflightOnly) {
     Write-Host ""
-    Write-Host "Preflight passed. -PreflightOnly was supplied; no Supabase jobs were claimed or processed."
+    Write-Host "Preflight passed. -PreflightOnly was supplied; no jobs were claimed or processed."
     return
 }
 
 Write-Host ""
-Write-Host "Starting the combined Windows transcription and meeting-notes worker."
+Write-Host "Starting the Windows local inference agent."
 Write-Host "Keep this PowerShell window open. Press Ctrl+C to stop the local agent."
 Write-Host "Logs: $logDir"
 Write-Host ""
