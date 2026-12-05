@@ -60,11 +60,12 @@ There is intentionally no local API server, router or JWT verifier; those stay i
 
    ```powershell
    Set-ExecutionPolicy -Scope Process Bypass
-   .\Start-MeetingWorkspace.ps1
+   .\Start-MeetingWorkspace.ps1 -PreflightOnly
    ```
 
 4. On first run, enter the Supabase server-side key when prompted. It is stored outside the package, under your Windows profile, with restricted permissions. Never put it in the Android app, source control or support messages.
-5. Keep the window open. `Ctrl+C` stops the agent.
+5. `-PreflightOnly` installs dependencies and checks CUDA/Supabase/storage but does **not** claim or process jobs. Review its output first. Running the launcher without `-PreflightOnly` starts the worker and processes eligible jobs from the configured Supabase project; do that only when the queue is controlled and processing is approved.
+6. When the worker is running, keep the window open. `Ctrl+C` stops the agent.
 
 The launcher creates the venv at `%LOCALAPPDATA%\MeetingWorkspace\venv`, keeps configuration in `%APPDATA%\MeetingWorkspace\worker.env`, and writes logs to `%LOCALAPPDATA%\MeetingWorkspace\logs`. It runs `pip` only when `pyproject.toml` changed; use `.\Start-MeetingWorkspace.ps1 -Reinstall` to force it.
 
