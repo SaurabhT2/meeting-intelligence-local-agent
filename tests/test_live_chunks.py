@@ -22,7 +22,7 @@ def chunk(**over):
     base = dict(
         session_id="s1", chunk_index=2, owner_id="u1", audio_object_path="live/u1/s1/2.aac",
         start_seconds=60.0, duration_seconds=30.0, language=None, previous_text=None,
-        attempt_count=1, max_attempts=3,
+        attempt_count=1, max_attempts=3, requested_model=None,
     )
     base.update(over)
     return ClaimedLiveChunk(**base)
@@ -44,8 +44,10 @@ class FakeEngine:
 class FakeTranscriber:
     def __init__(self, engine):
         self.engine = engine
+        self.models_requested = []
 
     def engine_for(self, model=None):
+        self.models_requested.append(model)
         return self.engine
 
     def fetch_audio(self, object_path, destination):
@@ -78,6 +80,13 @@ def test_previous_text_becomes_the_prompt_and_language_precedence():
     proc2._default_language = "mr"
     proc2.process(chunk())
     assert engine2.calls[0]["language"] == "mr" and engine2.calls[0]["prompt"] is None
+
+
+def test_session_requested_model_is_used():
+    proc, engine = processor([Segment(0, 1, "ok")])
+    transcriber = proc._transcriber
+    proc.process(chunk(requested_model="small"))
+    assert transcriber.models_requested == ["small"]
 
 
 def test_prompt_is_the_tail_cut_at_a_word_boundary():
@@ -136,13 +145,14 @@ def test_claim_parses_the_row_and_sends_the_lease():
         return httpx.Response(200, json=[{
             "session_id": "s1", "chunk_index": 4, "owner_id": "u1", "audio_object_path": "live/u1/s1/4.aac",
             "start_seconds": "120", "duration_seconds": "30.016", "attempt_count": 1, "max_attempts": 3,
-            "language": "en", "previous_text": "before",
+            "language": "en", "requested_model": "small", "previous_text": "before",
         }])
 
     claimed = make_queue(handler).claim_next("w1", 300)
     assert seen["path"].endswith("/rpc/claim_live_chunk")
     assert seen["body"] == {"p_worker_id": "w1", "p_lease_seconds": 300}
     assert claimed.job_id == "s1:4" and claimed.start_seconds == 120.0 and claimed.previous_text == "before"
+    assert claimed.requested_model == "small"
 
 
 def test_claim_returns_none_when_nothing_is_ready():
