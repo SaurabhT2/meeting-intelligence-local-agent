@@ -17,3 +17,6 @@ worker.env*
 *.p12
 *.pfx
 secrets/
+
+# Local GitHub Actions runner installation, credentials and job workspace
+github-runner/
