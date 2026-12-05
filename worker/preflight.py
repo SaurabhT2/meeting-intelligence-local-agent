@@ -10,7 +10,6 @@ from integrations.api.client import LocalAgentAPIClient
 from transcription.environment_check import check_cuda_runtime
 from worker.config import ConfigurationError, Settings, load_private_environment, secret_value
 
-
 _COMPANION_MODELS = {"pyannote/speaker-diarization-3.1": ("pyannote/segmentation-3.0",)}
 
 
