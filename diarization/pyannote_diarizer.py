@@ -158,7 +158,8 @@ def label_segments(
         best = max(overlaps, key=overlaps.__getitem__) if overlaps else None
         labelled.append(
             TranscriptSegment(
-                start=start, end=end, text=str(item["text"]), speaker_id=ids.get(best) if best else None
+                start=start, end=end, text=str(item["text"]), speaker_id=ids.get(best) if best else None,
+                words=item.get("words") or [],
             )
         )
 
