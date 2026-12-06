@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from diarization.audio_loader import SAMPLE_RATE, load_mono_16k
-from diarization.pyannote_diarizer import PyannoteDiarizer, resolve_diarization_device
+from diarization.pyannote_diarizer import PyannoteDiarizer, SpeakerTurn, label_segments, resolve_diarization_device
 from models.errors import ProcessingError
 from models.jobs import ClaimedTranscriptionJob
 from worker.transcription_processor import FasterWhisperProcessor
@@ -133,7 +133,7 @@ def test_diarization_failure_still_delivers_the_transcript(monkeypatch, tmp_path
     proc = FasterWhisperProcessor(
         _Store(), model_size="medium", device="cpu", compute_type="int8", diarizer=_BrokenDiarizer()
     )
-    seg = {"start": 0.0, "end": 1.0, "text": "hello world"}
+    seg = {"start": 0.0, "end": 1.0, "text": "hello world", "words": [{"word": "hello", "start": 0.1, "end": 0.5, "probability": 0.9}]}
     monkeypatch.setattr(proc, "_engine_for", lambda model: SimpleNamespace(
         device_info=SimpleNamespace(device="cpu", compute_type="int8", gpu_name=None)))
     monkeypatch.setattr(proc, "_transcribe", lambda *a, **k: (
@@ -144,6 +144,20 @@ def test_diarization_failure_still_delivers_the_transcript(monkeypatch, tmp_path
     result = proc.process(ClaimedTranscriptionJob("j", "o", "o/a.mp3", None, None, 1, 3))
     assert result.text == "hello world"
     assert result.speakers == [] and result.diarization_provider is None
+    assert result.segments[0]["words"][0]["probability"] == 0.9
+
+
+def test_diarization_preserves_word_timing_and_confidence():
+    segments = [{
+        "start": 0.0, "end": 1.0, "text": "hello",
+        "words": [{"word": "hello", "start": 0.125, "end": 0.8, "probability": 0.97}],
+    }]
+    result = label_segments([SpeakerTurn(0.0, 1.0, "speaker-a")], segments, "pyannote", "test")
+    dumped = result.segments[0].model_dump()
+    assert dumped["speaker_id"] == "speaker_1"
+    assert dumped["words"] == [
+        {"word": "hello", "start": 0.125, "end": 0.8, "probability": 0.97}
+    ]
 
 
 # ---- preflight --------------------------------------------------------------------------
