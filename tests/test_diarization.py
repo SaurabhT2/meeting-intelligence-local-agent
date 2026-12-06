@@ -133,7 +133,10 @@ def test_diarization_failure_still_delivers_the_transcript(monkeypatch, tmp_path
     proc = FasterWhisperProcessor(
         _Store(), model_size="medium", device="cpu", compute_type="int8", diarizer=_BrokenDiarizer()
     )
-    seg = {"start": 0.0, "end": 1.0, "text": "hello world", "words": [{"word": "hello", "start": 0.1, "end": 0.5, "probability": 0.9}]}
+    seg = {
+        "start": 0.0, "end": 1.0, "text": "hello world",
+        "words": [{"word": "hello", "start": 0.1, "end": 0.5, "probability": 0.9}],
+    }
     monkeypatch.setattr(proc, "_engine_for", lambda model: SimpleNamespace(
         device_info=SimpleNamespace(device="cpu", compute_type="int8", gpu_name=None)))
     monkeypatch.setattr(proc, "_transcribe", lambda *a, **k: (
