@@ -100,8 +100,8 @@ class TranscriptionEngine:
             for raw_word in getattr(segment, "words", None) or []:
                 word_text = str(getattr(raw_word, "word", "")).strip()
                 try:
-                    start = float(getattr(raw_word, "start"))
-                    end = float(getattr(raw_word, "end"))
+                    start = float(raw_word.start)
+                    end = float(raw_word.end)
                 except (TypeError, ValueError):
                     continue
                 if not word_text or not math.isfinite(start) or not math.isfinite(end):
@@ -127,9 +127,9 @@ class TranscriptionEngine:
                     "probability": probability,
                 })
             return Segment(
-                start=float(getattr(segment, "start")),
-                end=float(getattr(segment, "end")),
-                text=str(getattr(segment, "text")).strip(),
+                start=float(segment.start),
+                end=float(segment.end),
+                text=str(segment.text).strip(),
                 words=words,
             )
 
