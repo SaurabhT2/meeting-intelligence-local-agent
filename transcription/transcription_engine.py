@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from transcription.device_utils import DeviceInfo
@@ -28,6 +29,7 @@ class Segment:
     start: float
     end: float
     text: str
+    words: list[dict[str, float | str | None]] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +86,7 @@ class TranscriptionEngine:
                 vad_parameters={"min_silence_duration_ms": 500} if use_vad else None,
                 condition_on_previous_text=True,
                 initial_prompt=initial_prompt,
+                word_timestamps=True,
             )
         except Exception as exc:
             raise RuntimeError(f"Transcription failed for {audio_path}: {exc}") from exc
@@ -92,4 +95,42 @@ class TranscriptionEngine:
             detected_language=getattr(raw_info, "language", "unknown"),
             language_confidence=float(getattr(raw_info, "language_probability", 0.0)),
         )
-        return (Segment(s.start, s.end, s.text.strip()) for s in raw_segments), info
+        def convert_segment(segment: object) -> Segment:
+            words: list[dict[str, float | str | None]] = []
+            for raw_word in getattr(segment, "words", None) or []:
+                word_text = str(getattr(raw_word, "word", "")).strip()
+                try:
+                    start = float(getattr(raw_word, "start"))
+                    end = float(getattr(raw_word, "end"))
+                except (TypeError, ValueError):
+                    continue
+                if not word_text or not math.isfinite(start) or not math.isfinite(end):
+                    continue
+                if start < 0 or end < start:
+                    continue
+
+                raw_probability = getattr(raw_word, "probability", None)
+                try:
+                    probability = float(raw_probability) if raw_probability is not None else None
+                except (TypeError, ValueError):
+                    probability = None
+                if probability is not None:
+                    probability = (
+                        max(0.0, min(1.0, probability))
+                        if math.isfinite(probability)
+                        else None
+                    )
+                words.append({
+                    "word": word_text,
+                    "start": start,
+                    "end": end,
+                    "probability": probability,
+                })
+            return Segment(
+                start=float(getattr(segment, "start")),
+                end=float(getattr(segment, "end")),
+                text=str(getattr(segment, "text")).strip(),
+                words=words,
+            )
+
+        return (convert_segment(segment) for segment in raw_segments), info
