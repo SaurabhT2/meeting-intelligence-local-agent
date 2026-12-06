@@ -39,7 +39,7 @@ def test_transcription_queue_claim_heartbeat_and_complete():
     assert job and job.job_id == "j1" and job.audio_object_path == "https://storage/signed"
     queue.renew_lease(job, "worker-1", 300)
     result = TranscriptionResult(
-        "faster-whisper-local", "hello", "en", 0.9, 1.0, [{"start": 0, "end": 1, "text": "hello"}],
+        "faster-whisper-local", "hello", "en", 0.9, 1.0, [{"start": 0, "end": 1, "text": "hello", "words": [{"word": "hello", "start": 0.1, "end": 0.8, "probability": 0.97}]}],
         "medium", "1", "4", "cuda", "int8_float16", "GPU", [], None, None,
     )
     queue.complete(job, "worker-1", result)
@@ -47,6 +47,7 @@ def test_transcription_queue_claim_heartbeat_and_complete():
     assert calls[1][2]["job_type"] == "transcription"
     assert calls[2][2]["provider_id"] == "faster-whisper-local"
     assert calls[2][2]["result"]["text"] == "hello"
+    assert calls[2][2]["result"]["segments"][0]["words"][0]["probability"] == 0.97
 
 
 def test_live_queue_maps_claim_and_completion():
