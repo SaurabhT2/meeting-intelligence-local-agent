@@ -5,8 +5,8 @@ import pytest
 
 from models.errors import ProcessingError
 from models.jobs import ClaimedTranscriptionJob
-from worker.transcription_processor import FasterWhisperProcessor
 from transcription.transcription_engine import TranscriptionEngine
+from worker.transcription_processor import FasterWhisperProcessor
 
 
 def tjob(path="o/a.mp3", model=None):
