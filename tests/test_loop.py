@@ -15,12 +15,41 @@ class W:
         return r
 
 
-def test_round_robin_alternates_when_both_have_work():
-    a, b = W("a", [True] * 4), W("b", [True] * 4)
-    loop = AgentLoop([a, b], poll_interval_seconds=1)
-    for _ in range(4):
+def test_prioritizes_first_queue_and_bounds_batch_starvation():
+    live, batch = W("live", [True] * 4), W("batch", [True] * 4)
+    loop = AgentLoop(
+        [live, batch],
+        poll_interval_seconds=1,
+        max_consecutive_priority_jobs=2,
+    )
+    for _ in range(5):
         assert loop.tick()
-    assert (a.calls, b.calls) == (2, 2)
+    assert (live.calls, batch.calls) == (4, 1)
+
+
+def test_lower_priority_queue_gets_first_claim_after_priority_streak():
+    live, batch = W("live", [True] * 3), W("batch", [True])
+    loop = AgentLoop(
+        [live, batch],
+        poll_interval_seconds=1,
+        max_consecutive_priority_jobs=2,
+    )
+    assert loop.tick() is True
+    assert loop.tick() is True
+    assert loop.tick() is True
+    assert (live.calls, batch.calls) == (2, 1)
+
+
+def test_priority_queue_keeps_working_when_lower_priority_queue_is_idle():
+    live, batch = W("live", [True] * 3), W("batch", [False])
+    loop = AgentLoop(
+        [live, batch],
+        poll_interval_seconds=1,
+        max_consecutive_priority_jobs=1,
+    )
+    assert loop.tick() is True
+    assert loop.tick() is True
+    assert (live.calls, batch.calls) == (2, 1)
 
 
 def test_falls_through_to_next_queue_when_first_idle():
@@ -54,3 +83,8 @@ def test_idle_backoff_then_reset_after_work():
 def test_requires_workers():
     with pytest.raises(ValueError):
         AgentLoop([], poll_interval_seconds=1)
+
+
+def test_requires_positive_priority_streak():
+    with pytest.raises(ValueError):
+        AgentLoop([W("live", [True])], poll_interval_seconds=1, max_consecutive_priority_jobs=0)
