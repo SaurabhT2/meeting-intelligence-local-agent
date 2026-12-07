@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
+from pathlib import Path
 
 import httpx
 from pydantic import ValidationError
@@ -67,12 +69,28 @@ def check_diarization(settings: Settings, *, client: httpx.Client | None = None)
 def run_preflight(settings: Settings) -> list[str]:
     """Run all checks; returns human-readable result lines, raises on the first failure."""
     api_url, token = settings.require_api()
-    lines = [
-        f"Configuration: OK ({settings.whisper_device}/{settings.whisper_compute_type}, "
-        f"model {settings.whisper_model_size})"
-    ]
+    if settings.whisper_provider == "whisper.cpp":
+        config_line = (
+            f"Configuration: OK (provider=whisper.cpp, model={settings.whisper_cpp_model_path}, "
+            f"threads={settings.whisper_cpp_threads})"
+        )
+    else:
+        config_line = (
+            f"Configuration: OK ({settings.whisper_device}/{settings.whisper_compute_type}, "
+            f"model {settings.whisper_model_size})"
+        )
+    lines = [config_line]
 
-    if settings.whisper_device == "cuda":
+    if settings.whisper_provider == "whisper.cpp":
+        model_path = settings.whisper_cpp_model_path
+        if model_path is None or not model_path.expanduser().is_file():
+            raise RuntimeError("WHISPER_CPP_MODEL_PATH must point to an installed local GGML model file.")
+        binary = settings.whisper_cpp_binary
+        if shutil.which(binary) is None and not Path(binary).expanduser().is_file():
+            raise RuntimeError("WHISPER_CPP_BINARY was not found on PATH or as a local executable.")
+        lines.append("whisper.cpp runtime: OK (local binary and GGML model found)")
+        lines.append("CUDA: skipped (whisper.cpp uses its configured local binary)")
+    elif settings.whisper_device == "cuda":
         runtime = check_cuda_runtime(settings.whisper_compute_type)
         types = ", ".join(runtime.supported_compute_types)
         lines.append(f"CUDA: OK ({runtime.device_count} device(s); types: {types})")

@@ -73,6 +73,8 @@ class Settings(BaseSettings):
             raise ValueError("WHISPER_CPP_MODEL_PATH is required when WHISPER_PROVIDER=whisper.cpp.")
         if self.whisper_provider == "whisper.cpp" and self.live_transcription_enabled:
             raise ValueError("Live transcription currently requires WHISPER_PROVIDER=faster-whisper.")
+        if self.whisper_provider == "whisper.cpp" and self.gpu_min_free_mib > 0:
+            raise ValueError("GPU_MIN_FREE_MIB is not applicable to the whisper.cpp provider.")
         return self
 
     def require_api(self) -> tuple[str, str]:

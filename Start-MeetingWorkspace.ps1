@@ -81,7 +81,7 @@ foreach ($item in $required) {
 
 Write-Host ""
 Write-Host "Meeting Workspace — Windows local agent"
-Write-Host "Transcription runtime: native Windows / RTX GPU"
+Write-Host "Transcription runtime: native Windows / local inference"
 Write-Host "Transcription package: $($bundleRoot)\transcription"
 Write-Host ""
 
@@ -117,7 +117,12 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
     [IO.File]::WriteAllLines($envFile, @(
         "API_BASE_URL=",
         "LOCAL_AGENT_TOKEN=",
+        "WHISPER_PROVIDER=faster-whisper",
         "WHISPER_MODEL_SIZE=medium",
+        "WHISPER_CPP_BINARY=whisper-cli",
+        "WHISPER_CPP_MODEL_PATH=",
+        "WHISPER_CPP_THREADS=4",
+        "WHISPER_CPP_TIMEOUT_SECONDS=1800",
         "WHISPER_DEVICE=cuda",
         "WHISPER_COMPUTE_TYPE=int8_float16",
         "WORKER_POLL_INTERVAL_SECONDS=2",
@@ -221,7 +226,21 @@ if ($EnableLiveTranscription) {
 }
 
 $diarizationOn = (Get-EnvValue $envFile "DIARIZATION_ENABLED") -eq "true"
-$extras = if ($diarizationOn) { "gpu,diarization" } else { "gpu" }
+$whisperProvider = Get-EnvValue $envFile "WHISPER_PROVIDER"
+if ([string]::IsNullOrWhiteSpace($whisperProvider)) { $whisperProvider = "faster-whisper" }
+if ($whisperProvider -notin @("faster-whisper", "whisper.cpp")) {
+    throw "WHISPER_PROVIDER must be faster-whisper or whisper.cpp."
+}
+if ($whisperProvider -eq "whisper.cpp") {
+    $cppModel = Get-EnvValue $envFile "WHISPER_CPP_MODEL_PATH"
+    if ([string]::IsNullOrWhiteSpace($cppModel)) {
+        throw "Set WHISPER_CPP_MODEL_PATH in $envFile to an installed local GGML model."
+    }
+    Set-EnvValue $envFile "GPU_MIN_FREE_MIB" "0"
+    $extras = if ($diarizationOn) { "diarization" } else { "" }
+} else {
+    $extras = if ($diarizationOn) { "gpu,diarization" } else { "gpu" }
+}
 
 # pip runs only when pyproject.toml changed (or -Reinstall is given); the package is installed
 # in editable mode, so ordinary code changes never need a re-install.
@@ -232,8 +251,12 @@ if ($Reinstall -or $installedHash -ne $pyprojectHash) {
     Write-Host "Installing/verifying the pinned Windows transcription dependencies..."
     & $pythonExe -m pip install --upgrade pip
     if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
-    & $pythonExe -m pip install -e "${bundleRoot}[$extras]"
-    if ($LASTEXITCODE -ne 0) { throw "Meeting Workspace dependencies ($extras) could not be installed." }
+    if ([string]::IsNullOrWhiteSpace($extras)) {
+        & $pythonExe -m pip install -e $bundleRoot
+    } else {
+        & $pythonExe -m pip install -e "${bundleRoot}[$extras]"
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Meeting Workspace dependencies could not be installed (provider=$whisperProvider; extras=$extras)." }
     Set-Content -Path $stampFile -Value $pyprojectHash -NoNewline
 } else {
     Write-Host "Dependencies unchanged since the last install; skipping pip. (Use -Reinstall to force.)"
@@ -259,7 +282,7 @@ $env:MEETING_WORKSPACE_ENV_FILE = $envFile
 $env:MEETING_WORKSPACE_LOG_DIR = $logDir
 
 Write-Host ""
-Write-Host "Running Windows GPU and authenticated API-broker preflight..."
+Write-Host "Running local inference and authenticated API-broker preflight..."
 & $pythonExe (Join-Path $bundleRoot "preflight_windows.py")
 if ($LASTEXITCODE -ne 0) { throw "Preflight failed. No worker was started." }
 
