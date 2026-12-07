@@ -71,6 +71,25 @@ The launcher creates the venv at `%LOCALAPPDATA%\MeetingWorkspace\venv`, keeps c
 - `WHISPER_PROVIDER`: `faster-whisper` (default) or `whisper.cpp`.
 - `WHISPER_MODEL_SIZE`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`: Faster-Whisper local inference settings.
 - `WHISPER_CPP_BINARY`, `WHISPER_CPP_MODEL_PATH`, `WHISPER_CPP_THREADS`, `WHISPER_CPP_TIMEOUT_SECONDS`: optional local whisper.cpp CLI configuration. The model path must point to an installed local GGML model. Live transcription currently requires Faster-Whisper; configuration fails fast if whisper.cpp and live transcription are both enabled.
+- When `WHISPER_PROVIDER=whisper.cpp`, the Windows launcher installs the CPU runtime only (plus optional diarization), skips CUDA checks, and verifies the local binary/model before the worker starts. PyAV is part of the base runtime for media-duration probing.
+
+### Using the whisper.cpp provider
+
+1. Install a local `whisper-cli` binary and download a compatible GGML model separately; the agent does not download executables or model weights.
+2. Edit the private `%APPDATA%\\MeetingWorkspace\\worker.env` file:
+   ```ini
+   WHISPER_PROVIDER=whisper.cpp
+   WHISPER_CPP_BINARY=whisper-cli
+   WHISPER_CPP_MODEL_PATH=C:\\Models\\ggml-medium.bin
+   WHISPER_CPP_THREADS=4
+   WHISPER_CPP_TIMEOUT_SECONDS=1800
+   LIVE_TRANSCRIPTION_ENABLED=false
+   GPU_MIN_FREE_MIB=0
+   ```
+3. Run `Start-MeetingWorkspace.ps1 -PreflightOnly`. It verifies the executable, model file and authenticated API broker without requiring CUDA.
+4. After preflight passes, start the agent normally. Use the default Faster-Whisper provider to restore the existing GPU path.
+
+The first whisper.cpp batch job should be checked against a representative reference recording before production use. Record audio duration, wall-clock transcription time, real-time factor (wall-clock seconds / audio seconds), language correctness and transcript quality. The automated CI suite mocks the CLI; it does not claim real model performance.
 - `LIVE_TRANSCRIPTION_ENABLED`: opt-in local live-chunk inference.
 - `DIARIZATION_ENABLED`: opt-in local speaker diarization.
 
