@@ -1,4 +1,5 @@
 import pytest
+from pathlib import Path
 from pydantic import ValidationError
 
 from worker.config import ConfigurationError, Settings, load_private_environment
