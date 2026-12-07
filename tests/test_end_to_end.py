@@ -20,3 +20,21 @@ def test_build_agent_disables_live_queue_by_default(monkeypatch):
     monkeypatch.delenv("LIVE_TRANSCRIPTION_ENABLED", raising=False)
     agent = build_agent(Settings())
     assert [worker.name for worker in agent._workers] == ["transcription"]
+
+
+
+def test_transcription_processor_selects_whisper_cpp_from_settings(tmp_path):
+    from worker.bootstrap import _transcription_processor
+    from worker.transcription_processor import WhisperCppProcessor
+
+    model = tmp_path / "ggml-medium.bin"
+    processor = _transcription_processor(
+        Settings(
+            whisper_provider="whisper.cpp",
+            whisper_cpp_model_path=model,
+            whisper_device="cpu",
+        ),
+        storage=object(),
+    )
+
+    assert isinstance(processor, WhisperCppProcessor)
