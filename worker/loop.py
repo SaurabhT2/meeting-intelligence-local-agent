@@ -1,4 +1,4 @@
-"""The agent's polling loop: fair rotation across queues, isolation of failures, idle backoff."""
+"""The agent's polling loop: priority scheduling, bounded fairness and idle backoff."""
 
 from __future__ import annotations
 
@@ -23,25 +23,40 @@ class AgentLoop:
         *,
         poll_interval_seconds: float,
         max_idle_delay_seconds: float = 30.0,
+        max_consecutive_priority_jobs: int = 3,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         if not workers:
             raise ValueError("At least one worker is required.")
+        if max_consecutive_priority_jobs < 1:
+            raise ValueError("max_consecutive_priority_jobs must be positive.")
         self._workers = list(workers)
         self._base_delay = poll_interval_seconds
         self._max_delay = max(max_idle_delay_seconds, poll_interval_seconds)
+        self._max_priority_streak = max_consecutive_priority_jobs
+        self._priority_streak = 0
+        self._lower_cursor = 0
         self._sleep = sleep
-        self._cursor = 0
 
     def tick(self) -> bool:
-        """Offer each queue a turn, starting after the one served last. True if a job ran.
+        """Run one job, favouring the first worker while bounding lower-priority queue delay.
 
-        A queue that raises is logged and skipped, so one broken queue cannot starve the others
-        or take down the agent.
+        The first worker is the latency-sensitive queue (live transcription in production).
+        After a bounded streak, lower-priority queues get first claim opportunity. Empty or
+        failing lower-priority queues never block the priority queue.
         """
-        count = len(self._workers)
-        for offset in range(count):
-            index = (self._cursor + offset) % count
+        lower = list(range(1, len(self._workers)))
+        if not lower:
+            order = [0]
+        else:
+            rotated_lower = lower[self._lower_cursor :] + lower[: self._lower_cursor]
+            order = (
+                rotated_lower + [0]
+                if self._priority_streak >= self._max_priority_streak
+                else [0] + rotated_lower
+            )
+
+        for index in order:
             worker = self._workers[index]
             try:
                 processed = worker.run_once()
@@ -49,7 +64,11 @@ class AgentLoop:
                 logger.exception("[%s] queue poll failed", worker.name)
                 continue
             if processed:
-                self._cursor = (index + 1) % count
+                if index == 0:
+                    self._priority_streak += 1
+                else:
+                    self._priority_streak = 0
+                    self._lower_cursor = (lower.index(index) + 1) % len(lower)
                 return True
         return False
 
