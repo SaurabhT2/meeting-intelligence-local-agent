@@ -26,7 +26,6 @@ gpu = [
   "faster-whisper==1.2.1",
   "ctranslate2==4.8.1",
   "huggingface-hub==1.24.0",
-  "av==18.0.0",
   "onnxruntime==1.24.4",
   "tokenizers==0.23.1",
   "nvidia-cublas-cu12>=12.0",
