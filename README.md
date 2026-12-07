@@ -60,7 +60,9 @@ The launcher creates the venv at `%LOCALAPPDATA%\MeetingWorkspace\venv`, keeps c
 - `LOCAL_AGENT_TOKEN`: dedicated API broker secret; never a Supabase key.
 - `WORKER_POLL_INTERVAL_SECONDS`: local polling interval.
 - `WORKER_LEASE_SECONDS` / `WORKER_HEARTBEAT_SECONDS`: lease duration and renewal interval. The API validates and enforces ownership.
-- `WHISPER_MODEL_SIZE`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`: local inference settings.
+- `WHISPER_PROVIDER`: `faster-whisper` (default) or `whisper.cpp`.
+- `WHISPER_MODEL_SIZE`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`: Faster-Whisper local inference settings.
+- `WHISPER_CPP_BINARY`, `WHISPER_CPP_MODEL_PATH`, `WHISPER_CPP_THREADS`, `WHISPER_CPP_TIMEOUT_SECONDS`: optional local whisper.cpp CLI configuration. The model path must point to an installed local GGML model. Live transcription currently requires Faster-Whisper; configuration fails fast if whisper.cpp and live transcription are both enabled.
 - `LIVE_TRANSCRIPTION_ENABLED`: opt-in local live-chunk inference.
 - `DIARIZATION_ENABLED`: opt-in local speaker diarization.
 
