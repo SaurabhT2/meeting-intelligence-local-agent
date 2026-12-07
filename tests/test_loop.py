@@ -135,3 +135,32 @@ def test_gpu_admission_requires_probe_and_nonnegative_threshold():
         AgentLoop([W("live", [True])], poll_interval_seconds=1, gpu_min_free_mib=1)
     with pytest.raises(ValueError, match="cannot be negative"):
         AgentLoop([W("live", [True])], poll_interval_seconds=1, gpu_min_free_mib=-1)
+
+
+def test_sustained_live_and_batch_contention_bounds_batch_queue_turn_delay():
+    """A continuously non-empty live queue must not starve batch transcription."""
+    dispatches = []
+
+    class AlwaysBacklogged:
+        def __init__(self, name):
+            self.name = name
+
+        def run_once(self):
+            dispatches.append(self.name)
+            return True
+
+    loop = AgentLoop(
+        [AlwaysBacklogged("live"), AlwaysBacklogged("batch")],
+        poll_interval_seconds=1,
+        max_consecutive_priority_jobs=3,
+    )
+
+    for _ in range(80):
+        assert loop.tick() is True
+
+    assert dispatches.count("live") == 60
+    assert dispatches.count("batch") == 20
+    assert all(
+        dispatches[index] == "batch"
+        for index in range(3, len(dispatches), 4)
+    )
