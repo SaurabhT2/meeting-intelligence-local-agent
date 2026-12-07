@@ -237,6 +237,7 @@ if ($whisperProvider -eq "whisper.cpp") {
         throw "Set WHISPER_CPP_MODEL_PATH in $envFile to an installed local GGML model."
     }
     Set-EnvValue $envFile "WHISPER_DEVICE" "cpu"
+    Set-EnvValue $envFile "GPU_MIN_FREE_MIB" "0"
     $extras = if ($diarizationOn) { "diarization" } else { "" }
 } else {
     $extras = if ($diarizationOn) { "gpu,diarization" } else { "gpu" }
