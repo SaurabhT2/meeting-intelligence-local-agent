@@ -83,3 +83,13 @@ def test_whisper_cpp_rejects_live_transcription_combination():
             whisper_cpp_model_path=Path("ggml-medium.bin"),
             live_transcription_enabled=True,
         )
+
+
+
+def test_whisper_cpp_rejects_gpu_admission_threshold():
+    with pytest.raises(ValueError, match="GPU_MIN_FREE_MIB"):
+        Settings(
+            whisper_provider="whisper.cpp",
+            whisper_cpp_model_path=Path("ggml-medium.bin"),
+            gpu_min_free_mib=1024,
+        )
