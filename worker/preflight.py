@@ -72,10 +72,12 @@ def run_preflight(settings: Settings) -> list[str]:
         f"model {settings.whisper_model_size})"
     ]
 
-    if settings.whisper_device == "cuda":
+    if settings.whisper_provider == "faster-whisper" and settings.whisper_device == "cuda":
         runtime = check_cuda_runtime(settings.whisper_compute_type)
         types = ", ".join(runtime.supported_compute_types)
         lines.append(f"CUDA: OK ({runtime.device_count} device(s); types: {types})")
+    elif settings.whisper_provider == "whisper.cpp":
+        lines.append("CUDA: skipped (whisper.cpp uses its configured local binary)")
     else:
         lines.append("CUDA: skipped (device is cpu)")
 
