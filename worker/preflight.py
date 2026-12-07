@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
+from pathlib import Path
 
 import httpx
 from pydantic import ValidationError
@@ -72,12 +74,19 @@ def run_preflight(settings: Settings) -> list[str]:
         f"model {settings.whisper_model_size})"
     ]
 
-    if settings.whisper_provider == "faster-whisper" and settings.whisper_device == "cuda":
+    if settings.whisper_provider == "whisper.cpp":
+        model_path = settings.whisper_cpp_model_path
+        if model_path is None or not model_path.expanduser().is_file():
+            raise RuntimeError("WHISPER_CPP_MODEL_PATH must point to an installed local GGML model file.")
+        binary = settings.whisper_cpp_binary
+        if shutil.which(binary) is None and not Path(binary).expanduser().is_file():
+            raise RuntimeError("WHISPER_CPP_BINARY was not found on PATH or as a local executable.")
+        lines.append("whisper.cpp runtime: OK (local binary and GGML model found)")
+        lines.append("CUDA: skipped (whisper.cpp uses its configured local binary)")
+    elif settings.whisper_device == "cuda":
         runtime = check_cuda_runtime(settings.whisper_compute_type)
         types = ", ".join(runtime.supported_compute_types)
         lines.append(f"CUDA: OK ({runtime.device_count} device(s); types: {types})")
-    elif settings.whisper_provider == "whisper.cpp":
-        lines.append("CUDA: skipped (whisper.cpp uses its configured local binary)")
     else:
         lines.append("CUDA: skipped (device is cpu)")
 
