@@ -33,7 +33,8 @@ def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = Non
     if settings.gpu_min_free_mib > 0:
         if settings.whisper_device != "cuda":
             raise ValueError("GPU_MIN_FREE_MIB requires WHISPER_DEVICE=cuda.")
-        gpu_probe = lambda: query_gpu_free_memory_mib(settings.gpu_index)
+        def gpu_probe() -> int:
+            return query_gpu_free_memory_mib(settings.gpu_index)
     return AgentLoop(
         workers,
         poll_interval_seconds=settings.worker_poll_interval_seconds,
