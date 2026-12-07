@@ -29,6 +29,14 @@ Windows Local Agent
 
 The Local Agent still has a small execution loop and lease-heartbeat client because long-running GPU inference must periodically prove that the API lease is alive. The lease itself and every state transition remain API-owned.
 
+## Queue priority and fairness
+
+The API and Local Agent run separate queue schedulers because they own different work:
+
+- **API local-model scheduler:** assistant Q&A/interactive analysis is checked before meeting-notes generation. The scheduler serializes local Ollama work; notes are claimed when the assistant queue has no eligible job.
+- **Windows Local Agent scheduler:** live transcription is the first-priority queue when enabled; batch transcription is lower priority. To prevent indefinite batch starvation, the loop allows a lower-priority queue to claim after at most three consecutive priority jobs (configurable in the `AgentLoop` constructor). If live transcription is disabled, batch transcription is the only queue.
+- These schedulers do not form a single cross-process global queue. API-owned Ollama work and Local Agent ASR work are separate execution pools. Do not describe them as one strict global ordering.
+
 ## Runtime
 
 - Windows native Python (3.13 recommended; 3.11+ supported)
