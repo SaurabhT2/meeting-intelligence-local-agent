@@ -164,3 +164,157 @@ class FasterWhisperProcessor:
         except Exception:
             logger.exception("Speaker diarization failed; delivering the transcript without speaker labels")
             return None
+
+
+
+class WhisperCppProcessor:
+    """Local whisper.cpp CLI adapter with the same API-brokered job/result contract."""
+
+    provider_id = "whisper.cpp-local"
+
+    def __init__(
+        self,
+        audio_store: AudioStore,
+        *,
+        binary: str,
+        model_path: Path,
+        threads: int = 4,
+        timeout_seconds: int = 1800,
+        default_language: str | None = None,
+        diarizer: Diarizer | None = None,
+    ) -> None:
+        self._audio_store = audio_store
+        self._binary = binary
+        self._model_path = Path(model_path).expanduser()
+        self._threads = max(1, threads)
+        self._timeout_seconds = max(1, timeout_seconds)
+        self._default_language = default_language
+        self._diarizer = diarizer
+
+    @staticmethod
+    def _seconds(value) -> float:
+        if isinstance(value, (int, float)):
+            return max(0.0, float(value) / 1000.0)
+        if not isinstance(value, str):
+            return 0.0
+        parts = value.replace(",", ".").split(":")
+        try:
+            seconds = float(parts[-1])
+            minutes = float(parts[-2]) if len(parts) > 1 else 0.0
+            hours = float(parts[-3]) if len(parts) > 2 else 0.0
+            return max(0.0, hours * 3600 + minutes * 60 + seconds)
+        except (TypeError, ValueError):
+            return 0.0
+
+    def process(self, job: ClaimedTranscriptionJob) -> TranscriptionResult:
+        import json
+        import shutil
+        import subprocess
+
+        if not job.audio_object_path:
+            raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
+        if not self._model_path.is_file():
+            raise ProcessingError("WHISPER_CPP_MODEL_NOT_FOUND")
+        executable = shutil.which(self._binary)
+        if executable is None and Path(self._binary).is_file():
+            executable = str(Path(self._binary))
+        if executable is None:
+            raise ProcessingError("WHISPER_CPP_BINARY_NOT_FOUND")
+        suffix = Path(urlsplit(job.audio_object_path).path).suffix.lower()
+        if not suffix:
+            raise ProcessingError("AUDIO_FILE_EXTENSION_MISSING")
+        if not is_supported_extension(suffix):
+            raise ProcessingError("UNSUPPORTED_AUDIO_FILE")
+        configured_model = self._model_path.stem.removeprefix("ggml-")
+        if job.requested_model and job.requested_model not in {configured_model, self._model_path.stem}:
+            raise ProcessingError("UNSUPPORTED_WHISPER_MODEL")
+
+        with TemporaryDirectory(prefix="meeting-whisper-cpp-") as tmp:
+            audio_path = Path(tmp) / f"input-audio{suffix}"
+            try:
+                self._audio_store.download(job.audio_object_path, audio_path)
+            except Exception as exc:
+                raise ProcessingError("AUDIO_DOWNLOAD_FAILED", retryable=True) from exc
+            try:
+                validate_input_file(audio_path)
+            except (FileNotFoundError, UnsupportedFileError) as exc:
+                raise ProcessingError("AUDIO_FILE_VALIDATION_FAILED") from exc
+            if audio_path.stat().st_size == 0:
+                raise ProcessingError("AUDIO_FILE_EMPTY")
+
+            output_prefix = Path(tmp) / "transcript"
+            command = [
+                executable, "-m", str(self._model_path), "-f", str(audio_path),
+                "-oj", "-of", str(output_prefix), "-t", str(self._threads), "-np",
+            ]
+            language = job.language or self._default_language
+            if language:
+                command.extend(["-l", language])
+            if job.initial_prompt:
+                command.extend(["-p", job.initial_prompt])
+            try:
+                subprocess.run(
+                    command, check=True, capture_output=True, text=True,
+                    timeout=self._timeout_seconds,
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise ProcessingError("WHISPER_CPP_TIMEOUT", retryable=True) from exc
+            except subprocess.CalledProcessError as exc:
+                raise ProcessingError("WHISPER_CPP_INFERENCE_FAILED", retryable=True) from exc
+            except OSError as exc:
+                raise ProcessingError("WHISPER_CPP_EXECUTION_FAILED") from exc
+            try:
+                payload = json.loads(output_prefix.with_suffix(".json").read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise ProcessingError("WHISPER_CPP_OUTPUT_INVALID") from exc
+
+            raw_segments = payload.get("transcription") or payload.get("segments") or []
+            segments = []
+            for row in raw_segments:
+                if not isinstance(row, dict):
+                    continue
+                offsets = row.get("offsets") if isinstance(row.get("offsets"), dict) else {}
+                timestamps = row.get("timestamps") if isinstance(row.get("timestamps"), dict) else {}
+                start = self._seconds(offsets.get("from", timestamps.get("from")))
+                end = max(start, self._seconds(offsets.get("to", timestamps.get("to"))))
+                text = str(row.get("text") or "").strip()
+                if text:
+                    segments.append({"start": start, "end": end, "text": text, "words": []})
+            result = payload.get("result") if isinstance(payload.get("result"), dict) else {}
+            detected_language = result.get("language") or payload.get("language") or language or "unknown"
+            duration = probe_duration_seconds(audio_path) or max(
+                (segment["end"] for segment in segments), default=0.0
+            )
+            diarization = None
+            if self._diarizer is not None and segments:
+                try:
+                    diarization = self._diarizer.diarize(audio_path, segments)
+                except Exception:
+                    logger.exception(
+                        "Speaker diarization failed for whisper.cpp; delivering transcript without speaker labels"
+                    )
+
+        if diarization:
+            segments = [segment.model_dump() for segment in diarization.segments]
+            speakers = [speaker.model_dump() for speaker in diarization.speakers]
+        else:
+            speakers = []
+        return TranscriptionResult(
+            provider_id=self.provider_id,
+            text=" ".join(segment["text"] for segment in segments).strip(),
+            language=str(detected_language),
+            language_probability=float(
+                result.get("language_probability") or payload.get("language_probability") or 0.0
+            ),
+            duration_seconds=duration,
+            segments=segments,
+            model=self._model_path.name,
+            faster_whisper_version="not-used",
+            ctranslate2_version="not-used",
+            device="cpu",
+            compute_type="whisper.cpp",
+            gpu_name=None,
+            speakers=speakers,
+            diarization_provider=diarization.provider if diarization else None,
+            diarization_model=diarization.model if diarization else None,
+        )
