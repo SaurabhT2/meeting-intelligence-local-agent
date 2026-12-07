@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import gc
+import json
 import logging
+import shutil
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -207,10 +210,6 @@ class WhisperCppProcessor:
             return 0.0
 
     def process(self, job: ClaimedTranscriptionJob) -> TranscriptionResult:
-        import json
-        import shutil
-        import subprocess
-
         if not job.audio_object_path:
             raise ProcessingError("AUDIO_OBJECT_NOT_CONFIGURED")
         if not self._model_path.is_file():
