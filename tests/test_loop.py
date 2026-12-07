@@ -88,3 +88,50 @@ def test_requires_workers():
 def test_requires_positive_priority_streak():
     with pytest.raises(ValueError):
         AgentLoop([W("live", [True])], poll_interval_seconds=1, max_consecutive_priority_jobs=0)
+
+
+def test_gpu_admission_defers_all_workers_below_configured_headroom():
+    live, batch = W("live", [True]), W("batch", [True])
+    loop = AgentLoop(
+        [live, batch],
+        poll_interval_seconds=1,
+        gpu_min_free_mib=2048,
+        gpu_memory_probe=lambda: 1024,
+    )
+    assert loop.tick() is False
+    assert (live.calls, batch.calls) == (0, 0)
+
+
+def test_gpu_admission_dispatches_when_headroom_is_sufficient():
+    live = W("live", [True])
+    loop = AgentLoop(
+        [live],
+        poll_interval_seconds=1,
+        gpu_min_free_mib=2048,
+        gpu_memory_probe=lambda: 4096,
+    )
+    assert loop.tick() is True
+    assert live.calls == 1
+
+
+def test_gpu_admission_fails_closed_when_telemetry_is_unavailable():
+    live = W("live", [True])
+
+    def unavailable():
+        raise RuntimeError("nvidia-smi unavailable")
+
+    loop = AgentLoop(
+        [live],
+        poll_interval_seconds=1,
+        gpu_min_free_mib=1,
+        gpu_memory_probe=unavailable,
+    )
+    assert loop.tick() is False
+    assert live.calls == 0
+
+
+def test_gpu_admission_requires_probe_and_nonnegative_threshold():
+    with pytest.raises(ValueError, match="gpu_memory_probe"):
+        AgentLoop([W("live", [True])], poll_interval_seconds=1, gpu_min_free_mib=1)
+    with pytest.raises(ValueError, match="cannot be negative"):
+        AgentLoop([W("live", [True])], poll_interval_seconds=1, gpu_min_free_mib=-1)

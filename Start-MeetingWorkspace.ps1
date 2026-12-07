@@ -12,7 +12,12 @@ param(
     [switch]$EnableLiveTranscription,
     [switch]$DisableLiveTranscription,
     # Install dependencies and check the API broker, but do not claim or process jobs.
-    [switch]$PreflightOnly
+    [switch]$PreflightOnly,
+    # Optional fail-closed scheduler threshold, set only after measuring safe VRAM headroom.
+    [ValidateRange(0, 1048576)]
+    [int]$GpuMinFreeMiB = 0,
+    [ValidateRange(0, 15)]
+    [int]$GpuIndex = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -119,9 +124,18 @@ if (-not (Test-Path $envFile -PathType Leaf)) {
         "WORKER_LEASE_SECONDS=300",
         "WORKER_HEARTBEAT_SECONDS=60",
         "WORKER_RETRY_DELAY_SECONDS=30",
+        "GPU_MIN_FREE_MIB=0",
+        "GPU_INDEX=0",
         "LIVE_TRANSCRIPTION_ENABLED=false",
         "DIARIZATION_ENABLED=false"
     ), [Text.UTF8Encoding]::new($false))
+}
+
+if ($PSBoundParameters.ContainsKey("GpuMinFreeMiB")) {
+    Set-EnvValue $envFile "GPU_MIN_FREE_MIB" ([string]$GpuMinFreeMiB)
+}
+if ($PSBoundParameters.ContainsKey("GpuIndex")) {
+    Set-EnvValue $envFile "GPU_INDEX" ([string]$GpuIndex)
 }
 
 $apiBaseUrl = Get-EnvValue $envFile "API_BASE_URL"

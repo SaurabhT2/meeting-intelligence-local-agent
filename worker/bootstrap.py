@@ -9,6 +9,7 @@ from worker.config import Settings, secret_value
 from worker.live_processor import LiveChunkProcessor
 from worker.loop import AgentLoop
 from worker.queue_worker import LeasePolicy, QueueWorker
+from worker.resources import query_gpu_free_memory_mib
 from worker.transcription_processor import FasterWhisperProcessor, WhisperCppProcessor
 
 
@@ -28,7 +29,18 @@ def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = Non
         live = LiveChunkProcessor(transcriber, default_language=settings.whisper_default_language)
         workers.append(QueueWorker("live-transcription", APILiveChunkQueue(api), live, policy))
     workers.append(QueueWorker("transcription", APITranscriptionQueue(api), transcriber, policy))
-    return AgentLoop(workers, poll_interval_seconds=settings.worker_poll_interval_seconds)
+    gpu_probe = None
+    if settings.gpu_min_free_mib > 0:
+        if settings.whisper_device != "cuda":
+            raise ValueError("GPU_MIN_FREE_MIB requires WHISPER_DEVICE=cuda.")
+        def gpu_probe() -> int:
+            return query_gpu_free_memory_mib(settings.gpu_index)
+    return AgentLoop(
+        workers,
+        poll_interval_seconds=settings.worker_poll_interval_seconds,
+        gpu_min_free_mib=settings.gpu_min_free_mib,
+        gpu_memory_probe=gpu_probe,
+    )
 
 
 def _transcription_processor(
