@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -66,3 +68,18 @@ def test_every_key_written_by_launcher_is_a_known_setting():
     assert "WHISPER_MODEL_SIZE" in keys
     fields = {name.upper() for name in Settings.model_fields}
     assert keys <= fields, f"launcher writes unknown settings: {sorted(keys - fields)}"
+
+
+
+def test_whisper_cpp_requires_model_path():
+    with pytest.raises(ValueError, match="WHISPER_CPP_MODEL_PATH"):
+        Settings(whisper_provider="whisper.cpp")
+
+
+def test_whisper_cpp_rejects_live_transcription_combination():
+    with pytest.raises(ValueError, match="Live transcription"):
+        Settings(
+            whisper_provider="whisper.cpp",
+            whisper_cpp_model_path=Path("ggml-medium.bin"),
+            live_transcription_enabled=True,
+        )

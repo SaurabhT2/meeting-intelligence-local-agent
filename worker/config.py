@@ -42,7 +42,12 @@ class Settings(BaseSettings):
     worker_retry_delay_seconds: int = Field(default=30, ge=0)
     worker_status_heartbeat_seconds: int = Field(default=15, ge=5, le=60)
 
+    whisper_provider: Literal["faster-whisper", "whisper.cpp"] = "faster-whisper"
     whisper_model_size: str = "medium"
+    whisper_cpp_binary: str = "whisper-cli"
+    whisper_cpp_model_path: Path | None = None
+    whisper_cpp_threads: int = Field(default=4, ge=1, le=64)
+    whisper_cpp_timeout_seconds: int = Field(default=1800, ge=1, le=7200)
     whisper_device: Literal["cuda", "cpu"] = "cuda"
     whisper_compute_type: str = "int8_float16"
     whisper_default_language: str | None = None
@@ -61,6 +66,10 @@ class Settings(BaseSettings):
             raise ValueError("WORKER_HEARTBEAT_SECONDS must be smaller than WORKER_LEASE_SECONDS.")
         if self.diarization_enabled and not secret_value(self.diarization_hf_token):
             raise ValueError("DIARIZATION_HF_TOKEN is required when DIARIZATION_ENABLED is true.")
+        if self.whisper_provider == "whisper.cpp" and self.whisper_cpp_model_path is None:
+            raise ValueError("WHISPER_CPP_MODEL_PATH is required when WHISPER_PROVIDER=whisper.cpp.")
+        if self.whisper_provider == "whisper.cpp" and self.live_transcription_enabled:
+            raise ValueError("Live transcription currently requires WHISPER_PROVIDER=faster-whisper.")
         return self
 
     def require_api(self) -> tuple[str, str]:
