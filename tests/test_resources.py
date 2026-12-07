@@ -26,8 +26,6 @@ def test_rejects_invalid_gpu_telemetry(stdout):
 
 
 def test_gpu_probe_wraps_missing_binary():
-    import subprocess
-
     def runner(command, **kwargs):
         raise FileNotFoundError("nvidia-smi")
 
