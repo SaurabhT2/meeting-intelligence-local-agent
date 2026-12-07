@@ -5,6 +5,7 @@ import pytest
 
 from models.errors import ProcessingError
 from models.jobs import ClaimedTranscriptionJob
+from transcription.transcription_engine import TranscriptionEngine
 from worker.transcription_processor import FasterWhisperProcessor
 
 
@@ -50,3 +51,34 @@ def test_transcription_passes_the_job_initial_prompt_to_whisper():
     engine = PromptEngine()
     processor._transcribe(engine, Path("unused.wav"), "en", "Preserve project codenames")
     assert engine.initial_prompt == "Preserve project codenames"
+
+
+
+def test_transcription_requests_and_preserves_word_timestamps():
+    captured = {}
+
+    class FakeModel:
+        def transcribe(self, audio_path, **kwargs):
+            captured.update(kwargs)
+            words = [
+                SimpleNamespace(word=" hello", start=0.125, end=0.45, probability=0.97),
+                SimpleNamespace(word=" world", start=0.46, end=0.9, probability=None),
+                SimpleNamespace(word=" invalid", start=None, end=1.0, probability=0.5),
+            ]
+            segments = [SimpleNamespace(start=0.0, end=1.0, text=" hello world ", words=words)]
+            return iter(segments), SimpleNamespace(language="en", language_probability=0.99)
+
+    engine = object.__new__(TranscriptionEngine)
+    engine._model = FakeModel()
+    stream, info = engine.transcribe_stream(
+        Path("unused.wav"), language="en", beam_size=5, use_vad=True
+    )
+
+    segment = next(stream)
+    assert captured["word_timestamps"] is True
+    assert info.detected_language == "en"
+    assert segment.text == "hello world"
+    assert segment.words == [
+        {"word": "hello", "start": 0.125, "end": 0.45, "probability": 0.97},
+        {"word": "world", "start": 0.46, "end": 0.9, "probability": None},
+    ]
