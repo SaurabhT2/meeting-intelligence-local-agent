@@ -69,10 +69,17 @@ def check_diarization(settings: Settings, *, client: httpx.Client | None = None)
 def run_preflight(settings: Settings) -> list[str]:
     """Run all checks; returns human-readable result lines, raises on the first failure."""
     api_url, token = settings.require_api()
-    lines = [
-        f"Configuration: OK ({settings.whisper_device}/{settings.whisper_compute_type}, "
-        f"model {settings.whisper_model_size})"
-    ]
+    if settings.whisper_provider == "whisper.cpp":
+        config_line = (
+            f"Configuration: OK (provider=whisper.cpp, model={settings.whisper_cpp_model_path}, "
+            f"threads={settings.whisper_cpp_threads})"
+        )
+    else:
+        config_line = (
+            f"Configuration: OK ({settings.whisper_device}/{settings.whisper_compute_type}, "
+            f"model {settings.whisper_model_size})"
+        )
+    lines = [config_line]
 
     if settings.whisper_provider == "whisper.cpp":
         model_path = settings.whisper_cpp_model_path
