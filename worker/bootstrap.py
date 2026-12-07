@@ -9,7 +9,7 @@ from worker.config import Settings, secret_value
 from worker.live_processor import LiveChunkProcessor
 from worker.loop import AgentLoop
 from worker.queue_worker import LeasePolicy, QueueWorker
-from worker.transcription_processor import FasterWhisperProcessor
+from worker.transcription_processor import FasterWhisperProcessor, WhisperCppProcessor
 
 
 def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = None) -> AgentLoop:
@@ -31,7 +31,9 @@ def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = Non
     return AgentLoop(workers, poll_interval_seconds=settings.worker_poll_interval_seconds)
 
 
-def _transcription_processor(settings: Settings, storage: SignedURLStorage) -> FasterWhisperProcessor:
+def _transcription_processor(
+    settings: Settings, storage: SignedURLStorage
+) -> FasterWhisperProcessor | WhisperCppProcessor:
     diarizer = None
     if settings.diarization_enabled:
         diarizer = PyannoteDiarizer(
@@ -40,6 +42,18 @@ def _transcription_processor(settings: Settings, storage: SignedURLStorage) -> F
             device=settings.diarization_device,
             min_speakers=settings.diarization_min_speakers,
             max_speakers=settings.diarization_max_speakers,
+        )
+    if settings.whisper_provider == "whisper.cpp":
+        if settings.whisper_cpp_model_path is None:
+            raise ValueError("WHISPER_CPP_MODEL_PATH is required for whisper.cpp.")
+        return WhisperCppProcessor(
+            storage,
+            binary=settings.whisper_cpp_binary,
+            model_path=settings.whisper_cpp_model_path,
+            threads=settings.whisper_cpp_threads,
+            timeout_seconds=settings.whisper_cpp_timeout_seconds,
+            default_language=settings.whisper_default_language,
+            diarizer=diarizer,
         )
     return FasterWhisperProcessor(
         storage,
