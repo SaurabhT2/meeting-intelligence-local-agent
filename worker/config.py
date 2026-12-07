@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     worker_heartbeat_seconds: int = Field(default=60, ge=1, le=899)
     worker_retry_delay_seconds: int = Field(default=30, ge=0)
     worker_status_heartbeat_seconds: int = Field(default=15, ge=5, le=60)
+    # Disabled by default until the target workstation has a measured safe headroom value.
+    gpu_min_free_mib: int = Field(default=0, ge=0)
+    gpu_index: int = Field(default=0, ge=0)
 
     whisper_provider: Literal["faster-whisper", "whisper.cpp"] = "faster-whisper"
     whisper_model_size: str = "medium"
