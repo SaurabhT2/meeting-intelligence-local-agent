@@ -82,3 +82,79 @@ def test_transcription_requests_and_preserves_word_timestamps():
         {"word": "hello", "start": 0.125, "end": 0.45, "probability": 0.97},
         {"word": "world", "start": 0.46, "end": 0.9, "probability": None},
     ]
+
+
+
+def test_whisper_cpp_processor_parses_local_cli_json_and_preserves_job_context(monkeypatch, tmp_path):
+    import json
+    import subprocess
+
+    import worker.transcription_processor as module
+    from worker.transcription_processor import WhisperCppProcessor
+
+    model = tmp_path / "ggml-medium.bin"
+    model.write_bytes(b"model")
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["timeout"] = kwargs["timeout"]
+        output_prefix = Path(command[command.index("-of") + 1])
+        output_prefix.with_suffix(".json").write_text(
+            json.dumps(
+                {
+                    "result": {"language": "en", "language_probability": 0.91},
+                    "transcription": [
+                        {
+                            "offsets": {"from": 250, "to": 1250},
+                            "text": " Ship the pilot Friday. ",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(module.shutil, "which", lambda _: "/usr/bin/whisper-cli", raising=False)
+    monkeypatch.setattr(module.subprocess, "run", fake_run, raising=False)
+    monkeypatch.setattr(module, "validate_input_file", lambda _: None)
+    monkeypatch.setattr(module, "probe_duration_seconds", lambda _: 2.0)
+
+    processor = WhisperCppProcessor(
+        Store(),
+        binary="whisper-cli",
+        model_path=model,
+        threads=6,
+        timeout_seconds=45,
+        default_language="en",
+    )
+    result = processor.process(
+        ClaimedTranscriptionJob("j", "o", "o/audio.wav", "medium", None, 1, 3, "Project codename")
+    )
+
+    assert result.provider_id == "whisper.cpp-local"
+    assert result.text == "Ship the pilot Friday."
+    assert result.language == "en"
+    assert result.language_probability == 0.91
+    assert result.segments == [
+        {"start": 0.25, "end": 1.25, "text": "Ship the pilot Friday.", "words": []}
+    ]
+    assert captured["timeout"] == 45
+    assert captured["command"][captured["command"].index("-p") + 1] == "Project codename"
+    assert captured["command"][captured["command"].index("-t") + 1] == "6"
+
+
+def test_whisper_cpp_processor_rejects_unconfigured_model_before_download(tmp_path):
+    from worker.transcription_processor import WhisperCppProcessor
+
+    store = Store()
+    processor = WhisperCppProcessor(
+        store,
+        binary="whisper-cli",
+        model_path=tmp_path / "missing.bin",
+    )
+    with pytest.raises(ProcessingError) as err:
+        processor.process(tjob())
+    assert err.value.code == "WHISPER_CPP_MODEL_NOT_FOUND"
+    assert store.calls == 0
