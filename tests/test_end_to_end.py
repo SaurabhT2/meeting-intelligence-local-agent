@@ -19,7 +19,7 @@ def test_build_agent_disables_live_queue_by_default(monkeypatch):
     monkeypatch.setenv("LOCAL_AGENT_TOKEN", "t" * 48)
     monkeypatch.delenv("LIVE_TRANSCRIPTION_ENABLED", raising=False)
     agent = build_agent(Settings())
-    assert [worker.name for worker in agent._workers] == ["transcription"]
+    assert [worker.name for worker in agent._workers] == ["transcription", "meeting-intelligence"]
 
 
 
