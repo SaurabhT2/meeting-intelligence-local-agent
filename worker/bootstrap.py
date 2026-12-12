@@ -7,8 +7,8 @@ from integrations.api.queues import APILiveChunkQueue, APIMeetingNotesQueue, API
 from integrations.api.storage import SignedURLStorage
 from worker.config import Settings, secret_value
 from worker.live_processor import LiveChunkProcessor
-from worker.meeting_notes_processor import MeetingNotesProcessor
 from worker.loop import AgentLoop
+from worker.meeting_notes_processor import MeetingNotesProcessor
 from worker.queue_worker import LeasePolicy, QueueWorker
 from worker.resources import query_gpu_free_memory_mib
 from worker.transcription_processor import FasterWhisperProcessor, WhisperCppProcessor
