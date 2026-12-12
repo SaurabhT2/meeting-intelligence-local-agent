@@ -43,3 +43,26 @@ class TranscriptionResult:
         payload = asdict(self)
         payload.pop("provider_id")
         return payload
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedMeetingNotesJob:
+    job_id: str
+    owner_id: str
+    meeting_id: str
+    transcript: str
+    segments: list[dict[str, Any]]
+    speakers: list[dict[str, Any]]
+    human_notes: list[dict[str, Any]]
+    template: dict[str, Any] | None
+    requested_model: str | None
+    tone: str
+    output_language: str
+    attempt_count: int
+    max_attempts: int
+
+
+@dataclass(frozen=True)
+class MeetingNotesResult:
+    generated_by: str
+    notes: dict[str, Any]
