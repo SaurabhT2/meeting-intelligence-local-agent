@@ -33,7 +33,7 @@ class LocalAgentAPIClient:
         return response.json()
 
     def claim(
-        self, queue: Literal["transcription", "live_chunk"], worker_id: str, lease_seconds: int
+        self, queue: Literal["transcription", "live_chunk", "meeting_notes"], worker_id: str, lease_seconds: int
     ) -> dict[str, Any] | None:
         response = self._http.post(
             "/api/v1/local-worker/claim",
@@ -47,7 +47,7 @@ class LocalAgentAPIClient:
     def heartbeat(
         self,
         *,
-        job_type: Literal["transcription", "live_chunk"],
+        job_type: Literal["transcription", "live_chunk", "meeting_notes"],
         worker_id: str,
         lease_seconds: int,
         job_id: str | None = None,
@@ -70,7 +70,7 @@ class LocalAgentAPIClient:
     def complete(
         self,
         *,
-        job_type: Literal["transcription", "live_chunk"],
+        job_type: Literal["transcription", "live_chunk", "meeting_notes"],
         worker_id: str,
         result: dict[str, Any],
         provider_id: str = "faster-whisper-local",
@@ -95,7 +95,7 @@ class LocalAgentAPIClient:
     def fail(
         self,
         *,
-        job_type: Literal["transcription", "live_chunk"],
+        job_type: Literal["transcription", "live_chunk", "meeting_notes"],
         worker_id: str,
         error_code: str,
         retryable: bool,

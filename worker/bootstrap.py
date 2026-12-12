@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from diarization.pyannote_diarizer import PyannoteDiarizer
 from integrations.api.client import LocalAgentAPIClient
-from integrations.api.queues import APILiveChunkQueue, APITranscriptionQueue
+from integrations.api.queues import APILiveChunkQueue, APIMeetingNotesQueue, APITranscriptionQueue
 from integrations.api.storage import SignedURLStorage
 from worker.config import Settings, secret_value
 from worker.live_processor import LiveChunkProcessor
 from worker.loop import AgentLoop
+from worker.meeting_notes_processor import MeetingNotesProcessor
 from worker.queue_worker import LeasePolicy, QueueWorker
 from worker.resources import query_gpu_free_memory_mib
 from worker.transcription_processor import FasterWhisperProcessor, WhisperCppProcessor
@@ -29,6 +30,13 @@ def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = Non
         live = LiveChunkProcessor(transcriber, default_language=settings.whisper_default_language)
         workers.append(QueueWorker("live-transcription", APILiveChunkQueue(api), live, policy))
     workers.append(QueueWorker("transcription", APITranscriptionQueue(api), transcriber, policy))
+    notes_processor = MeetingNotesProcessor(
+        settings.meeting_notes_base_url,
+        settings.meeting_notes_model,
+        api_key=secret_value(settings.meeting_notes_api_key),
+        timeout_seconds=settings.meeting_notes_timeout_seconds,
+    )
+    workers.append(QueueWorker("meeting-intelligence", APIMeetingNotesQueue(api), notes_processor, policy))
     gpu_probe = None
     if settings.gpu_min_free_mib > 0:
         if settings.whisper_device != "cuda":

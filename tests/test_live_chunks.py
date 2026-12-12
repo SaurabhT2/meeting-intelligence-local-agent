@@ -177,14 +177,14 @@ def settings(**kw):
 
 def test_live_transcription_is_off_by_default():
     assert settings().live_transcription_enabled is False
-    assert [w.name for w in build_agent(settings())._workers] == ["transcription"]
+    assert [w.name for w in build_agent(settings())._workers] == ["transcription", "meeting-intelligence"]
 
 
 def test_live_queue_is_added_first_and_shares_one_model():
     agent = build_agent(settings(live_transcription_enabled=True))
     names = [w.name for w in agent._workers]
-    assert names == ["live-transcription", "transcription"]
-    live, batch = agent._workers[0]._processor, agent._workers[-1]._processor
+    assert names == ["live-transcription", "transcription", "meeting-intelligence"]
+    live, batch = agent._workers[0]._processor, agent._workers[1]._processor
     assert live._transcriber is batch
 
 
