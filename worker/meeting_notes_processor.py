@@ -12,10 +12,26 @@ from models.jobs import ClaimedMeetingNotesJob, MeetingNotesResult
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """You are an evidence-grounded meeting intelligence analyst.
-Extract only information supported by the transcript. Never invent decisions, owners,
-deadlines, participants, or commitments. Distinguish explicit decisions and assigned
-actions from suggestions. Preserve timestamps when available. Return valid JSON only."""
+SYSTEM_PROMPT = """You create accurate, useful meeting intelligence from a transcript.
+Return only one JSON object matching the requested schema. Every collection field must
+always be a JSON array, including empty arrays; never use null for a collection.
+Do not invent facts, attendees, owners, dates, decisions, or commitments. Use null when
+an owner, due date, or timestamp is not explicit. Distinguish a proposal from an agreed
+decision. Only put actions explicitly agreed or assigned in action_items; put useful but
+unagreed next steps in suggested_actions. Extract recurring themes, material risks,
+opportunities, stakeholder positions and evidence-grounded recommendations separately.
+Capture sentiment only when a participant explicitly expresses it in words; do not infer
+sentiment from voice tone or speaking volume. Preserve technical names and numbers.
+When transcript segments with timestamps are supplied, attach the closest supporting
+start timestamp to each evidence item. Each collection entry must contain exactly one
+atomic point, decision, question, theme, risk, opportunity, recommendation or action.
+Never combine multiple points into a numbered or bulleted list inside one text field.
+Split separate commitments into separate action_items. Do not duplicate the same
+statement across categories. If no explicit decision or commitment exists, return an
+empty array. If output language is auto, identify the dominant transcript language and
+write all natural-language output fields consistently in that language. Preserve proper
+nouns, product names, acronyms and short quoted terms in their original form.
+If speakers are labelled, use those labels; never infer a person's real name from a label."""
 
 
 class MeetingNotesProcessor:
@@ -43,8 +59,10 @@ class MeetingNotesProcessor:
         template_instructions = ""
         if template:
             template_instructions = (
-                "\nUse this template as a presentation structure, preserving its section "
-                "keys/headings where possible: " + json.dumps(template, ensure_ascii=False)
+                "\nFollow the user's template instructions: "
+                + str(template.get("prompt") or "")
+                + "\nTemplate structure: "
+                + json.dumps(template.get("sections") or [], ensure_ascii=False)
             )
         contract = {
             "title": "string",
