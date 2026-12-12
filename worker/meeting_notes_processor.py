@@ -51,7 +51,10 @@ class MeetingNotesProcessor:
             "executive_summary": "string",
             "key_points": [{"text": "string", "start_seconds": "number|null"}],
             "decisions": [{"text": "string", "start_seconds": "number|null", "rationale": "string|null"}],
-            "action_items": [{"text": "string", "owner": "string|null", "due_date": "YYYY-MM-DD|null", "status": "open", "start_seconds": "number|null"}],
+            "action_items": [
+                {"text": "string", "owner": "string|null", "due_date": "YYYY-MM-DD|null",
+                 "status": "open", "start_seconds": "number|null"}
+            ],
             "open_questions": [], "themes": [], "risks": [], "opportunities": [],
             "stakeholder_positions": [], "sentiment_observations": [],
             "recommendations": [], "suggested_actions": [], "participants": [],
