@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     whisper_compute_type: str = "int8_float16"
     whisper_default_language: str | None = None
 
+    meeting_notes_base_url: str = "http://127.0.0.1:11434/v1"
+    meeting_notes_model: str = "qwen2.5:7b"
+    meeting_notes_api_key: SecretStr | None = None
+    meeting_notes_timeout_seconds: int = Field(default=600, ge=30, le=3600)
+
     live_transcription_enabled: bool = False
     diarization_enabled: bool = False
     diarization_model: str = "pyannote/speaker-diarization-3.1"
