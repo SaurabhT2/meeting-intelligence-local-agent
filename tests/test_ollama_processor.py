@@ -53,3 +53,49 @@ def test_processor_marks_server_errors_retryable():
     with pytest.raises(ProcessingError) as error:
         OllamaInferenceProcessor("http://ollama/v1", client=client).process(job())
     assert error.value.code == "OLLAMA_REQUEST_FAILED" and error.value.retryable
+
+
+def test_local_inference_queue_advertises_capabilities_and_uses_api_job_type():
+    from integrations.api.client import LocalAgentAPIClient
+    from integrations.api.queues import APILocalInferenceQueue
+
+    calls = []
+
+    def handler(request):
+        body = json.loads(request.content) if request.content else {}
+        calls.append((request.url.path, body))
+        if request.url.path.endswith("/claim"):
+            return httpx.Response(
+                200,
+                json={
+                    "job": {
+                        "job_id": "j1",
+                        "provider": "ollama",
+                        "operation": "chat_completions",
+                        "request": {"model": "qwen2.5:7b", "messages": []},
+                        "attempt_count": 1,
+                        "max_attempts": 3,
+                    }
+                },
+            )
+        return httpx.Response(200, json={"ok": True})
+
+    client = httpx.Client(
+        base_url="https://api.example.com", transport=httpx.MockTransport(handler)
+    )
+    api = LocalAgentAPIClient("https://api.example.com", "t" * 48, client=client)
+    capabilities = {
+        "operations": ["chat_completions", "embeddings"],
+        "models": ["nomic-embed-text", "qwen2.5:7b"],
+    }
+    queue = APILocalInferenceQueue(api, capabilities=capabilities)
+    claimed = queue.claim_next("agent-1", 300)
+    assert claimed is not None and claimed.job_id == "j1"
+    assert calls[0][1]["capabilities"] == capabilities
+
+    queue.renew_lease(claimed, "agent-1", 300)
+    queue.complete(claimed, "agent-1", {"response": {"ok": True}})
+    queue.fail(claimed, "agent-1", "OLLAMA_UNAVAILABLE", True, 30)
+    assert [call[1]["job_type"] for call in calls[1:]] == [
+        "ollama_inference", "ollama_inference", "ollama_inference"
+    ]
