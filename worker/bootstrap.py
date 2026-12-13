@@ -35,7 +35,18 @@ def build_agent(settings: Settings, api_client: LocalAgentAPIClient | None = Non
         api_key=secret_value(settings.meeting_notes_api_key),
         timeout_seconds=settings.meeting_notes_timeout_seconds,
     )
-    workers.append(QueueWorker("ollama-inference", APILocalInferenceQueue(api), inference_processor, policy))
+    inference_capabilities = {
+        "operations": ["chat_completions", "embeddings"],
+        "models": sorted({settings.meeting_notes_model, settings.meeting_embedding_model}),
+    }
+    workers.append(
+        QueueWorker(
+            "ollama-inference",
+            APILocalInferenceQueue(api, capabilities=inference_capabilities),
+            inference_processor,
+            policy,
+        )
+    )
     gpu_probe = None
     if settings.gpu_min_free_mib > 0:
         if settings.whisper_device != "cuda":
