@@ -103,11 +103,16 @@ class APILiveChunkQueue:
 
 class APILocalInferenceQueue:
     """Claims API-authored inference requests; never owns meeting/application workflow."""
-    def __init__(self, client: LocalAgentAPIClient) -> None:
+    def __init__(
+        self, client: LocalAgentAPIClient, capabilities: dict[str, object] | None = None
+    ) -> None:
         self._api = client
+        self._capabilities = capabilities or {}
 
     def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedLocalInferenceJob | None:
-        job = self._api.claim("ollama_inference", worker_id, lease_seconds)
+        job = self._api.claim(
+            "ollama_inference", worker_id, lease_seconds, capabilities=self._capabilities
+        )
         return ClaimedLocalInferenceJob(**job) if job else None
 
     def renew_lease(self, job: ClaimedLocalInferenceJob, worker_id: str, lease_seconds: int) -> None:
