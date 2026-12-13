@@ -43,3 +43,4 @@ class TranscriptionResult:
         payload = asdict(self)
         payload.pop("provider_id")
         return payload
+
