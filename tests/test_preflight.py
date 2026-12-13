@@ -1,3 +1,4 @@
+import httpx
 import pytest
 
 import worker.preflight as preflight
@@ -21,6 +22,7 @@ def test_whisper_cpp_preflight_skips_cuda_and_checks_local_runtime(monkeypatch, 
     binary = tmp_path / "whisper-cli.exe"
     binary.write_bytes(b"binary")
     monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
+    monkeypatch.setattr(preflight, "check_ollama", lambda _: ["Ollama: OK"])
     monkeypatch.setattr(
         preflight,
         "check_cuda_runtime",
@@ -42,6 +44,7 @@ def test_whisper_cpp_preflight_skips_cuda_and_checks_local_runtime(monkeypatch, 
 
     assert "whisper.cpp runtime: OK (local binary and GGML model found)" in lines
     assert "CUDA: skipped (whisper.cpp uses its configured local binary)" in lines
+    assert "Ollama: OK" in lines
     assert any("API task broker: OK" in line for line in lines)
 
 
@@ -66,3 +69,49 @@ def test_whisper_cpp_preflight_fails_before_worker_start_for_missing_local_asset
 
     with pytest.raises(RuntimeError, match="WHISPER_CPP_MODEL_PATH|WHISPER_CPP_BINARY"):
         preflight.run_preflight(settings)
+
+
+def test_ollama_preflight_checks_chat_and_embedding_models():
+    settings = Settings(
+        meeting_notes_base_url="http://ollama.local:11434/v1",
+        meeting_notes_model="qwen2.5:7b",
+        meeting_embedding_model="nomic-embed-text",
+    )
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                json={"models": [{"name": "qwen2.5:7b"}, {"name": "nomic-embed-text:latest"}]},
+            )
+        )
+    )
+
+    lines = preflight.check_ollama(settings, client=client)
+
+    assert lines == ["Ollama: OK (chat model=qwen2.5:7b; embedding model=nomic-embed-text)"]
+
+
+def test_ollama_preflight_fails_when_required_model_is_missing():
+    settings = Settings(
+        meeting_notes_base_url="http://ollama.local:11434/v1",
+        meeting_notes_model="qwen2.5:7b",
+        meeting_embedding_model="nomic-embed-text",
+    )
+    client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"models": [{"name": "qwen2.5:7b"}]})
+        )
+    )
+
+    with pytest.raises(RuntimeError, match="nomic-embed-text"):
+        preflight.check_ollama(settings, client=client)
+
+
+def test_ollama_preflight_reports_unreachable_service():
+    settings = Settings(meeting_notes_base_url="http://ollama.local:11434/v1")
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.ConnectError("connection refused"))
+    )
+
+    with pytest.raises(RuntimeError, match="Ollama is not reachable"):
+        preflight.check_ollama(settings, client=client)
