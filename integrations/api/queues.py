@@ -99,3 +99,27 @@ class APILiveChunkQueue:
             retry_delay_seconds=retry_delay_seconds,
         )
 
+
+
+class APILocalInferenceQueue:
+    """Claims API-authored inference requests; never owns meeting/application workflow."""
+    def __init__(self, client: LocalAgentAPIClient) -> None:
+        self._api = client
+
+    def claim_next(self, worker_id: str, lease_seconds: int) -> ClaimedLocalInferenceJob | None:
+        job = self._api.claim("ollama_inference", worker_id, lease_seconds)
+        return ClaimedLocalInferenceJob(**job) if job else None
+
+    def renew_lease(self, job: ClaimedLocalInferenceJob, worker_id: str, lease_seconds: int) -> None:
+        self._api.heartbeat(job_type="ollama_inference", worker_id=worker_id,
+                            lease_seconds=lease_seconds, job_id=job.job_id)
+
+    def complete(self, job: ClaimedLocalInferenceJob, worker_id: str, result: dict) -> None:
+        self._api.complete(job_type="ollama_inference", worker_id=worker_id,
+                           job_id=job.job_id, provider_id="ollama-local", result=result)
+
+    def fail(self, job: ClaimedLocalInferenceJob, worker_id: str, error_code: str,
+             retryable: bool, retry_delay_seconds: int) -> None:
+        self._api.fail(job_type="ollama_inference", worker_id=worker_id, job_id=job.job_id,
+                       error_code=error_code, retryable=retryable,
+                       retry_delay_seconds=retry_delay_seconds)
