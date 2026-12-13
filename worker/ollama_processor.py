@@ -21,11 +21,14 @@ class OllamaInferenceProcessor:
     def process(self, job: ClaimedLocalInferenceJob) -> dict[str, Any]:
         if job.provider != "ollama":
             raise ProcessingError("UNSUPPORTED_INFERENCE_PROVIDER", retryable=False)
-        paths = {"chat_completions": "/chat/completions", "embeddings": "/embeddings"}
+        paths = {"chat_completions": "/chat/completions", "embeddings": endpoint or "/embeddings"}
         path = paths.get(job.operation)
         if path is None:
             raise ProcessingError("UNSUPPORTED_INFERENCE_OPERATION", retryable=False)
         request = dict(job.request)
+        endpoint = request.pop("api_endpoint", None)
+        if endpoint not in (None, "/api/embed"):
+            raise ProcessingError("UNSUPPORTED_INFERENCE_ENDPOINT", retryable=False)
         if not isinstance(request.get("model"), str) or not request["model"].strip():
             raise ProcessingError("INFERENCE_MODEL_REQUIRED", retryable=False)
         try:
