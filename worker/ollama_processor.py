@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 
 from models.errors import ProcessingError
-from models.jobs import ClaimedLocalInferenceJob
+from models.inference import ClaimedLocalInferenceJob
 
 
 class OllamaInferenceProcessor:
