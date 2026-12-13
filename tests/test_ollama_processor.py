@@ -35,7 +35,7 @@ def test_processor_supports_embeddings_operation():
         return httpx.Response(200, json={"model": "nomic-embed-text", "embeddings": [[0.1, 0.2]]})
     client = httpx.Client(transport=httpx.MockTransport(handler))
     result = OllamaInferenceProcessor("http://ollama/v1", client=client).process(
-        job("embeddings", {"model": "nomic-embed-text", "input": ["hello"]}))
+        job("embeddings", {"model": "nomic-embed-text", "input": ["hello"], "api_endpoint": "/api/embed"}))
     assert calls[0].url.path == "/api/embed"
     assert result["response"]["embeddings"] == [[0.1, 0.2]]
 
