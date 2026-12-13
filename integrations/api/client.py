@@ -34,7 +34,7 @@ class LocalAgentAPIClient:
 
     def claim(
         self,
-        queue: Literal["transcription", "live_chunk", "meeting_notes", "ollama_inference"],
+        queue: Literal["transcription", "live_chunk", "ollama_inference"],
         worker_id: str,
         lease_seconds: int,
     ) -> dict[str, Any] | None:
