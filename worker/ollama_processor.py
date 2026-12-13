@@ -32,7 +32,10 @@ class OllamaInferenceProcessor:
         if not isinstance(request.get("model"), str) or not request["model"].strip():
             raise ProcessingError("INFERENCE_MODEL_REQUIRED", retryable=False)
         try:
-            response = self._client.post(f"{self.base_url}{path}", json=request)
+            base_url = self.base_url
+            if path == "/api/embed" and base_url.endswith("/v1"):
+                base_url = base_url[:-3]
+            response = self._client.post(f"{base_url}{path}", json=request)
             response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
