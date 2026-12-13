@@ -33,7 +33,10 @@ class LocalAgentAPIClient:
         return response.json()
 
     def claim(
-        self, queue: Literal["transcription", "live_chunk", "meeting_notes", "ollama_inference"], worker_id: str, lease_seconds: int
+        self,
+        queue: Literal["transcription", "live_chunk", "meeting_notes", "ollama_inference"],
+        worker_id: str,
+        lease_seconds: int,
     ) -> dict[str, Any] | None:
         response = self._http.post(
             "/api/v1/local-worker/claim",
