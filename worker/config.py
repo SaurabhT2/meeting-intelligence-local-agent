@@ -57,6 +57,7 @@ class Settings(BaseSettings):
 
     meeting_notes_base_url: str = "http://127.0.0.1:11434/v1"
     meeting_notes_model: str = "qwen2.5:7b"
+    meeting_embedding_model: str = "nomic-embed-text"
     meeting_notes_api_key: SecretStr | None = None
     meeting_notes_timeout_seconds: int = Field(default=600, ge=30, le=3600)
 
