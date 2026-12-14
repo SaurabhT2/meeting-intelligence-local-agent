@@ -200,6 +200,7 @@ def test_preflight_accepts_authenticated_api_broker(monkeypatch):
             pass
 
     monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
+    monkeypatch.setattr(preflight, "check_ollama", lambda _: ["Ollama: OK"])
     result = preflight.run_preflight(settings(whisper_device="cpu"))
     assert "API task broker: OK (authenticated; batch transcription enabled)" in result
 
@@ -216,5 +217,6 @@ def test_preflight_rejects_unready_api_broker(monkeypatch):
             pass
 
     monkeypatch.setattr(preflight, "LocalAgentAPIClient", FakeAPI)
+    monkeypatch.setattr(preflight, "check_ollama", lambda _: ["Ollama: OK"])
     with pytest.raises(RuntimeError, match="did not report ready"):
         preflight.run_preflight(settings(whisper_device="cpu"))
