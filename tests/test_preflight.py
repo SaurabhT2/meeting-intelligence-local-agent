@@ -109,9 +109,10 @@ def test_ollama_preflight_fails_when_required_model_is_missing():
 
 def test_ollama_preflight_reports_unreachable_service():
     settings = Settings(meeting_notes_base_url="http://ollama.local:11434/v1")
-    client = httpx.Client(
-        transport=httpx.MockTransport(lambda request: httpx.ConnectError("connection refused"))
-    )
+    def raise_connection_error(_request):
+        raise httpx.ConnectError("connection refused")
+
+    client = httpx.Client(transport=httpx.MockTransport(raise_connection_error))
 
     with pytest.raises(RuntimeError, match="Ollama is not reachable"):
         preflight.check_ollama(settings, client=client)
